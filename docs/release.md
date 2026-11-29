@@ -14,6 +14,8 @@
 
 ## 每次试包
 
+Linux 启动器在有可读 GPU 设备时启用 OpenGL，在无 GPU 的远程桌面和虚拟机中选择 Flutter 软件渲染。打包测试在两个发行版上覆盖默认启动路径，并在 Ubuntu 额外用 Mesa 验证 OpenGL 路径。
+
 1. 从 `.flutter-version` 安装对应 SDK，使用 `flutter pub get --enforce-lockfile`。先运行静态分析和 SQLite、交互测试。
 2. 并行编译五种包。Windows 静默安装最终 EXE，检查运行库后启动；Linux 两种架构分别在只有虚拟显示和软件 GPU 的新容器中以 `--network none` 安装 DEB 并启动；macOS 挂载最终 DMG，从挂载目录启动并检查 arm64 切片。桌面烟测等待首帧并查询 SQLite。
 3. Android 检查实际 APK 的签名与三种 ABI，在 x86_64 模拟器中关闭网络、安装并启动，读取“我的资料库”界面。真机 ARM 的 GPU、输入法与大字体在正式发版前另做体验验收。

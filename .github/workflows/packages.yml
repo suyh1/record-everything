@@ -67,6 +67,9 @@ jobs:
           for base in ubuntu:22.04 debian:12-slim; do
             docker build --build-arg "BASE=$base" -f packaging/linux-smoke.Dockerfile -t archive-smoke .
             docker run --rm --network none archive-smoke
+            if [[ "$base" == ubuntu:22.04 ]]; then
+              docker run --rm --network none -e FLUTTER_LINUX_RENDERER=opengl archive-smoke
+            fi
           done
 
       - if: runner.os == 'macOS'

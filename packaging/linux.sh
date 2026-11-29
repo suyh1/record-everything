@@ -53,6 +53,14 @@ app=/opt/record-everything
 export LD_LIBRARY_PATH="$app/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}:/lib/@MULTIARCH@:/usr/lib/@MULTIARCH@:$app/runtime"
 export GSETTINGS_SCHEMA_DIR=/opt/record-everything/schemas
 if [ ! -r /etc/fonts/fonts.conf ]; then export FONTCONFIG_FILE="$app/fonts.conf"; fi
+# Remote desktops and VMs can supply a display with no usable GPU device.
+if [ -z "${FLUTTER_LINUX_RENDERER:-}" ]; then
+  FLUTTER_LINUX_RENDERER=software
+  for device in /dev/dri/renderD* /dev/nvidia[0-9]* /dev/dxg; do
+    if [ -r "$device" ]; then FLUTTER_LINUX_RENDERER=opengl; break; fi
+  done
+  export FLUTTER_LINUX_RENDERER
+fi
 exec /opt/record-everything/record_everything "$@"
 SH
 sed -i "s/@MULTIARCH@/$(dpkg-architecture -qDEB_HOST_MULTIARCH)/g" "$root/usr/bin/record-everything"
