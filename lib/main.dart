@@ -29,7 +29,7 @@ Future<void> openLibrary() async {
     final library = Library(sqlite3.open('${dir.path}/library.sqlite3'));
     runApp(ArchiveApp(home: LibraryPage(library: library)));
     if (smoke) {
-      await WidgetsBinding.instance.endOfFrame;
+      await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
       library.all();
       library.db.close();
       exit(0);
