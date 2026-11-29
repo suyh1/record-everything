@@ -10,7 +10,7 @@
 | Apple Silicon `.dmg` | macos-15，arm64 模式 | 内含可拖入 Applications 的 .app、Flutter frameworks、SQLite 和字体。最低目标 macOS 12，试包采用本机签名，正式包使用 Developer ID 和公证票据 |
 | Android 通用 `.apk` | ubuntu-24.04，JDK 17 + Android SDK | 单个 APK 内含 armeabi-v7a、arm64-v8a、x86_64 原生代码与资源，面向 Android 7.0（API 24）及以上 |
 
-终端设备只需具备对应架构的图形操作系统及驱动。Windows 的应用级 DLL 放在 EXE 旁边。Linux 私有库放入 `/opt/record-everything/lib`，启动器只为本应用设置搜索路径，系统保留自身 glibc、显示服务和 GPU 驱动。安装流程可离线进行，用户无需另装 Flutter、Dart、Java、数据库、VC++ 运行库或 GTK。其他发行版与其它系统版本的兼容范围由实机测试逐步确认。
+终端设备只需具备对应架构的图形操作系统及驱动。Windows 的应用级 DLL 放在 EXE 旁边。Linux 引擎和 SQLite 放入应用的 `lib` 目录，GTK 等后备库放入 `runtime`。启动器优先使用系统图形驱动所匹配的库，桌面缺少的应用库从包内加载。安装流程可离线进行，用户无需另装 Flutter、Dart、Java、数据库、VC++ 运行库或 GTK。其他发行版与其它系统版本的兼容范围由实机测试逐步确认。
 
 ## 每次试包
 
