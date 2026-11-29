@@ -1,0 +1,52 @@
+import 'package:sqlite3/sqlite3.dart';
+
+enum Medium {
+  book('书籍'),
+  screen('影视'),
+  game('游戏');
+
+  const Medium(this.label);
+  final String label;
+}
+
+typedef Entry = ({int id, Medium medium, String title, String note});
+
+class Library {
+  Library(this.db) {
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS work (
+        id INTEGER PRIMARY KEY,
+        medium TEXT NOT NULL CHECK (medium IN ('book', 'screen', 'game')),
+        title TEXT NOT NULL CHECK (length(trim(title)) > 0),
+        note TEXT NOT NULL DEFAULT ''
+      )
+    ''');
+  }
+
+  final Database db;
+
+  List<Entry> all() => [
+    for (final row in db.select('SELECT * FROM work ORDER BY id DESC'))
+      (
+        id: row['id'] as int,
+        medium: Medium.values.byName(row['medium'] as String),
+        title: row['title'] as String,
+        note: row['note'] as String,
+      ),
+  ];
+
+  void save(Medium medium, String title, String note, {int? id}) {
+    final fields = [medium.name, title.trim(), note.trim()];
+    if (id == null) {
+      db.execute(
+        'INSERT INTO work (medium, title, note) VALUES (?, ?, ?)',
+        fields,
+      );
+    } else {
+      db.execute(
+        'UPDATE work SET medium = ?, title = ?, note = ? WHERE id = ?',
+        [...fields, id],
+      );
+    }
+  }
+}

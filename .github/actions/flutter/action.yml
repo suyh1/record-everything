@@ -1,0 +1,13 @@
+name: Set up project Flutter SDK
+description: Bootstrap the pinned Flutter SDK natively on each runner.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        sdk="$RUNNER_TEMP/flutter"
+        if [[ "$RUNNER_OS" == Windows ]]; then sdk="$(cygpath -u "$RUNNER_TEMP")/flutter"; fi
+        git -c core.longpaths=true clone --quiet --depth 1 --branch "$(tr -d '\r\n' < .flutter-version)" https://github.com/flutter/flutter.git "$sdk"
+        if [[ "$RUNNER_OS" == Windows ]]; then cygpath -w "$sdk/bin" >> "$GITHUB_PATH"; else echo "$sdk/bin" >> "$GITHUB_PATH"; fi
+    - shell: bash
+      run: flutter pub get --enforce-lockfile
