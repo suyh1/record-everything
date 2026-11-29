@@ -18,7 +18,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - id: version
         shell: bash
         run: |
@@ -47,7 +47,7 @@ jobs:
     env:
       VERSION: ${{ needs.check.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: ./.github/actions/flutter
 
       - if: runner.os == 'Windows'
@@ -58,7 +58,7 @@ jobs:
       - if: startsWith(matrix.target, 'linux-')
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev pax-utils python3-pyelftools
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev
           flutter build linux --release --no-pub
           bash packaging/linux.sh
           docker build -f packaging/linux-smoke.Dockerfile -t archive-smoke .
@@ -79,7 +79,7 @@ jobs:
         run: bash packaging/macos.sh
 
       - if: matrix.target == 'android'
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -115,7 +115,7 @@ jobs:
           arch: x86_64
           script: bash packaging/android-smoke.sh
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: installer-${{ matrix.target }}
           path: dist/*
@@ -133,7 +133,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       VERSION: ${{ needs.check.outputs.version }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: installer-*
           path: dist

@@ -11,7 +11,12 @@ install -Dm644 android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png "$root/us
 
 # Scan all Flutter and SQLite ELF files before adding private toolkit libraries.
 mapfile -t roots < <(find "$app/lib" -type f -name '*.so*')
-/usr/bin/python3 /usr/bin/lddtree -l "$app/record_everything" "${roots[@]}" > "$root/elf-list"
+for elf in "$app/record_everything" "${roots[@]}"; do
+  LD_LIBRARY_PATH="$app/lib" ldd "$elf" | awk '
+    $2 == "=>" && $3 == "not" { print "Missing " $1 > "/dev/stderr"; exit 1 }
+    $2 == "=>" && $3 ~ /^\// { print $3 }
+  '
+done > "$root/elf-list"
 sort -u "$root/elf-list" -o "$root/elf-list"
 while IFS= read -r path; do
   case "$path" in "$app"/*) continue ;; esac
