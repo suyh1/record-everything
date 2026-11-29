@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Windows x64 安装程序 `.exe` | windows-2022，Flutter Windows + Inno Setup | 完整 Release 目录、引擎、资源、SQLite、应用本地的 MSVC CRT。用户级安装，适配 Windows 10/11 x64 |
 | Linux amd64 `.deb` | ubuntu-22.04，原生 x64 编译 | Flutter bundle、SQLite、GTK 等动态库及其依赖、GSettings schema、桌面入口。基线为 glibc ≥ 2.35、EGL/OpenGL 和可用图形会话 |
-| Linux arm64 `.deb` | ubuntu-22.04-arm，原生 AArch64 编译 | 相同的目录布局和依赖收集逻辑，Debian 包内 Architecture 为 arm64。两种 DEB 都以 Ubuntu 22.04 图形环境为首个验证基线 |
+| Linux arm64 `.deb` | ubuntu-22.04-arm，原生 AArch64 编译 | 相同的目录布局和依赖收集逻辑，Debian 包内 Architecture 为 arm64。两种 DEB 均在 Ubuntu 22.04 与 Debian 12 的图形测试环境验收 |
 | Apple Silicon `.dmg` | macos-15，arm64 模式 | 内含可拖入 Applications 的 .app、Flutter frameworks、SQLite 和字体。最低目标 macOS 12，试包采用本机签名，正式包使用 Developer ID 和公证票据 |
 | Android 通用 `.apk` | ubuntu-24.04，JDK 17 + Android SDK | 单个 APK 内含 armeabi-v7a、arm64-v8a、x86_64 原生代码与资源，面向 Android 7.0（API 24）及以上 |
 

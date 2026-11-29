@@ -9,6 +9,12 @@ cp -a "build/linux/$flutter_arch/release/bundle/." "$app/"
 install -Dm644 LICENSE "$root/usr/share/doc/record-everything/copyright"
 install -Dm644 android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png "$root/usr/share/icons/hicolor/192x192/apps/record-everything.png"
 
+# libepoxy opens the GLES dispatch library at runtime. It has no DT_NEEDED
+# entry for ldd to find. libGLdispatch itself is supplied by the OS's libgl1.
+gles=$(dpkg-query -L libgles2 | awk '/\/libGLESv2\.so\.2$/ {print}')
+install -m644 "$gles" "$app/lib/libGLESv2.so.2"
+install -Dm644 /usr/share/doc/libgles2/copyright "$root/usr/share/doc/record-everything/licenses/libgles2"
+
 # Scan all Flutter and SQLite ELF files before adding private toolkit libraries.
 mapfile -t roots < <(find "$app/lib" -type f -name '*.so*')
 for elf in "$app/record_everything" "${roots[@]}"; do

@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: installers-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 jobs:
   check:
@@ -58,11 +58,16 @@ jobs:
       - if: startsWith(matrix.target, 'linux-')
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev libgles2
           flutter build linux --release --no-pub
           bash packaging/linux.sh
-          docker build -f packaging/linux-smoke.Dockerfile -t archive-smoke .
-          docker run --rm --network none archive-smoke
+      - name: Install DEB offline on Ubuntu and Debian
+        if: startsWith(matrix.target, 'linux-')
+        run: |
+          for base in ubuntu:22.04 debian:12-slim; do
+            docker build --build-arg "BASE=$base" -f packaging/linux-smoke.Dockerfile -t archive-smoke .
+            docker run --rm --network none archive-smoke
+          done
 
       - if: runner.os == 'macOS'
         run: |
