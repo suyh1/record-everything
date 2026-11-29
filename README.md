@@ -13,6 +13,8 @@
 
 开发机使用 [.flutter-version](.flutter-version) 中的 SDK 及对应平台构建工具。
 
+Windows 快速预览可直接双击仓库根目录的 [preview.cmd](preview.cmd)，也可在 PowerShell 中运行 `.\preview.cmd`。首次使用需配置 Flutter SDK（加入 PATH 或设置 `FLUTTER_ROOT`），并安装 Visual Studio 的“使用 C++ 的桌面开发”工作负载。若 Flutter 提示插件需要符号链接，在 Windows 设置中开启开发人员模式。脚本会按锁文件恢复依赖，从当前源码启动 Windows 调试窗口。在终端按 `r` 热重载，按 `q` 退出。
+
 ```sh
 flutter pub get --enforce-lockfile
 flutter test
