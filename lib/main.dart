@@ -19,6 +19,9 @@ import 'desktop_library.dart';
 import 'entry_editor.dart';
 import 'library.dart';
 import 'mobile_library.dart';
+import 'screen/poster_lookup.dart';
+import 'screen/screen_shelf.dart';
+import 'screen/screen_store.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -240,6 +243,12 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
   late List<Entry> _entries = widget.initialEntries ?? widget.library.all();
   bool _editing = false;
   late final BookStore _books = widget.bookStore ?? BookStore(widget.library);
+  late final _screens = ScreenStore(widget.library);
+  late Map<int, ScreenInfo> _screenDetails = _screens.catalog();
+  late final _posters = PosterLookup(
+    savedToken: _screens.savedToken,
+    persistToken: _screens.rememberToken,
+  );
   final _covers = <int, Uint8List?>{};
   final _bookSearchFocus = FocusNode();
   int _revision = 0;
@@ -318,21 +327,21 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
   }
 
   Uint8List? _cover(int id) {
-    if (_covers.length > 40) _covers.clear();
-    return _covers.putIfAbsent(
-      id,
-      () =>
-          _books.db.select('SELECT cover FROM book_detail WHERE book_id=?', [
+    if (_covers.containsKey(id)) return _covers[id] = _covers.remove(id);
+    if (_covers.length >= 40) _covers.remove(_covers.keys.first);
+    return _covers[id] = (_screenDetails.containsKey(id)
+        ? _screens.poster(id)
+        : _books.db.select('SELECT cover FROM book_detail WHERE book_id=?', [
                 id,
               ]).firstOrNull?['cover']
-              as Uint8List?,
-    );
+              as Uint8List?);
   }
 
   void _refresh() {
     if (!mounted) return;
     setState(() {
       _entries = widget.library.all();
+      _screenDetails = _screens.catalog();
       _covers.clear();
       _revision++;
     });
@@ -394,6 +403,9 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
         context: context,
         anchor: anchor,
         library: widget.library,
+        screens: _screens,
+        posters: _posters,
+        screenInfo: _screenDetails[entry?.id] ?? const ScreenInfo(),
         entry: entry,
         medium: medium,
         mobile: _mobile,
@@ -418,7 +430,7 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     if (widget._isWidgetShelf) {
-      return ArchiveBookCovers(
+      return ArchiveCovers(
         lookup: _cover,
         revision: _revision,
         child: Scaffold(
@@ -451,16 +463,23 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
             revision: _revision,
             onChange: _refresh,
           )
+        : _filter == Medium.screen
+        ? ScreenShelf(
+            entries: _entries,
+            details: _screenDetails,
+            mobile: _mobile,
+            onEdit: _edit,
+          )
         : null;
     return BookOverlayHost(
       store: _books,
       onChange: _refresh,
-      child: ArchiveBookCovers(
+      child: ArchiveCovers(
         lookup: _cover,
         revision: _revision,
         child: _mobile
             ? MobileLibrary(
-                bookShelf: shelf,
+                shelf: shelf,
                 entries: _entries,
                 filter: _filter,
                 onFilter: _select,
@@ -470,9 +489,9 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
                 body: SafeArea(
                   child: LayoutBuilder(
                     builder: (context, constraints) => DesktopLibrary(
-                      bookShelf: shelf,
+                      shelf: shelf,
                       onFindBook:
-                          shelf == null ||
+                          _filter != Medium.book ||
                               _entries.every((e) => e.medium != Medium.book)
                           ? null
                           : () => _bookSearchFocus.requestFocus(),

@@ -149,8 +149,8 @@ class MediaMark extends StatelessWidget {
   );
 }
 
-class ArchiveBookCovers extends InheritedWidget {
-  const ArchiveBookCovers({
+class ArchiveCovers extends InheritedWidget {
+  const ArchiveCovers({
     super.key,
     required this.lookup,
     required this.revision,
@@ -159,7 +159,7 @@ class ArchiveBookCovers extends InheritedWidget {
   final Uint8List? Function(int id) lookup;
   final int revision;
   @override
-  bool updateShouldNotify(ArchiveBookCovers oldWidget) =>
+  bool updateShouldNotify(ArchiveCovers oldWidget) =>
       revision != oldWidget.revision;
 }
 
@@ -183,15 +183,15 @@ class MediaArtwork extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final id = workId;
-    if (medium == Medium.book && id != null) {
+    if (medium != Medium.game && id != null) {
       final bytes = context
-          .dependOnInheritedWidgetOfExactType<ArchiveBookCovers>()
+          .dependOnInheritedWidgetOfExactType<ArchiveCovers>()
           ?.lookup(id);
       if (bytes != null) {
         return Image.memory(
           bytes,
           cacheWidth: cacheWidth,
-          fit: BoxFit.contain,
+          fit: medium == Medium.book ? BoxFit.contain : fit,
           alignment: alignment,
           excludeFromSemantics: true,
           width: double.infinity,
@@ -367,5 +367,65 @@ class _ArchiveListEntranceState extends State<ArchiveListEntrance>
   void dispose() {
     _entrance?.dispose();
     super.dispose();
+  }
+}
+
+class ArchiveViewMode extends StatelessWidget {
+  const ArchiveViewMode({
+    super.key,
+    required this.asList,
+    required this.onChanged,
+  });
+  final bool asList;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border.all(color: archiveLine),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: ArchiveSelectionTrack(
+              count: 2,
+              index: asList ? 1 : 0,
+              color: const Color(0xffeae8e2),
+              radius: 7,
+            ),
+          ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final list in [false, true])
+                Semantics(
+                  selected: list == asList,
+                  child: IconButton(
+                    key: ValueKey(list ? 'view-list' : 'view-grid'),
+                    tooltip: list ? '列表视图' : '封面视图',
+                    onPressed: () => onChanged(list),
+                    iconSize: 20,
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      backgroundColor: Colors.transparent,
+                      foregroundColor: list == asList
+                          ? archiveInk
+                          : archiveMuted,
+                    ),
+                    icon: Icon(
+                      list ? Icons.view_list_outlined : Icons.grid_view_rounded,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 }

@@ -15,14 +15,14 @@ typedef _OpenEditor = void Function(
 class MobileLibrary extends StatefulWidget {
   const MobileLibrary({
     super.key,
-    this.bookShelf,
+    this.shelf,
     required this.entries,
     required this.filter,
     required this.onFilter,
     required this.onEdit,
   });
 
-  final Widget? bookShelf;
+  final Widget? shelf;
   final List<Entry> entries;
   final Medium? filter;
   final ValueChanged<Medium?> onFilter;
@@ -60,7 +60,7 @@ class _MobileLibraryState extends State<MobileLibrary> {
                 _Masthead(onEdit: widget.onEdit),
                 Expanded(
                   child:
-                      widget.bookShelf ??
+                      widget.shelf ??
                       _Collection(
                         key: ValueKey(filter),
                         entries: visible,

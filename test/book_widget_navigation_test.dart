@@ -75,7 +75,7 @@ void main() {
       expect(find.byType(BookShelf, skipOffstage: false), findsOneWidget);
       final shelfContext = tester.element(find.byType(BookShelf));
       final covers = shelfContext
-          .getInheritedWidgetOfExactType<ArchiveBookCovers>();
+          .getInheritedWidgetOfExactType<ArchiveCovers>();
       expect(covers?.lookup(bookId), original);
       expect(
         library.all().where((entry) => entry.medium == Medium.game),

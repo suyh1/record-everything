@@ -6,12 +6,19 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sqlite3/sqlite3.dart' show SqliteException;
 
 import 'archive_style.dart';
+import 'books/book_cover.dart' show chooseBookCover;
 import 'library.dart';
+import 'screen/poster_lookup.dart';
+import 'screen/poster_picker.dart';
+import 'screen/screen_store.dart';
 
 Future<bool?> showEntryEditor({
   required BuildContext context,
   required BuildContext anchor,
   required Library library,
+  required ScreenStore screens,
+  required PosterLookup posters,
+  required ScreenInfo screenInfo,
   required Medium medium,
   required bool mobile,
   Entry? entry,
@@ -52,6 +59,9 @@ Future<bool?> showEntryEditor({
       transitionBuilder: (_, _, _, child) => child,
       pageBuilder: (_, animation, _) => EntryEditor(
         library: library,
+        screens: screens,
+        posters: posters,
+        screenInfo: screenInfo,
         medium: medium,
         entry: entry,
         mobile: mobile,
@@ -66,6 +76,9 @@ class EntryEditor extends StatefulWidget {
   const EntryEditor({
     super.key,
     required this.library,
+    required this.screens,
+    required this.posters,
+    required this.screenInfo,
     required this.medium,
     required this.mobile,
     required this.animation,
@@ -74,6 +87,9 @@ class EntryEditor extends StatefulWidget {
   });
 
   final Library library;
+  final ScreenStore screens;
+  final PosterLookup posters;
+  final ScreenInfo screenInfo;
   final Medium medium;
   final bool mobile;
   final Animation<double> animation;
@@ -102,11 +118,24 @@ class _EntryEditorState extends State<EntryEditor>
   bool invalidTitle = false;
   bool closing = false;
   String? saveError;
+  late ScreenKind? kind = widget.screenInfo.kind;
+  late WatchStatus? watchStatus =
+      widget.screenInfo.status ??
+      (widget.entry == null ? WatchStatus.planned : null);
+  late String year = widget.screenInfo.year;
+  late String posterSource = widget.screenInfo.source;
+  late Uint8List? poster = widget.entry?.medium == Medium.screen
+      ? widget.screens.poster(widget.entry!.id)
+      : null;
+  bool loadingPoster = false;
+  String? posterError;
 
   bool get reduced =>
       MediaQuery.disableAnimationsOf(context) ||
       MediaQuery.reduceMotionOf(context);
-  String get heading => widget.entry == null ? '添加作品' : '编辑作品';
+  String get heading => medium == Medium.screen
+      ? (widget.entry == null ? '添加影视' : '观影记录')
+      : (widget.entry == null ? '添加作品' : '编辑作品');
 
   @override
   void dispose() {
@@ -125,14 +154,36 @@ class _EntryEditorState extends State<EntryEditor>
   }
 
   void save() {
-    if (closing || ModalRoute.of(context)?.isCurrent != true) return;
+    if (closing || loadingPoster || ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
     if (title.text.trim().isEmpty) {
       setState(() => invalidTitle = true);
       titleFocus.requestFocus();
       return;
     }
     try {
-      widget.library.save(medium, title.text, note.text, id: widget.entry?.id);
+      if (medium == Medium.screen) {
+        widget.screens.save(
+          title.text,
+          note.text,
+          ScreenInfo(
+            kind: kind,
+            status: watchStatus,
+            year: year,
+            source: posterSource,
+          ),
+          poster,
+          id: widget.entry?.id,
+        );
+      } else {
+        widget.library.save(
+          medium,
+          title.text,
+          note.text,
+          id: widget.entry?.id,
+        );
+      }
       close(true);
     } on SqliteException {
       setState(() => saveError = '保存失败，请检查可用空间后重试。');
@@ -266,7 +317,8 @@ class _EntryEditorState extends State<EntryEditor>
                         (keyboard ? 1.0 : extent.value.clamp(.22, 1))
                   : math.min(
                       available.height,
-                      430 + 7 * (mq.textScaler.scale(16) - 16),
+                      (medium == Medium.screen ? 640 : 430) +
+                          7 * (mq.textScaler.scale(16) - 16),
                     );
               final size = Size(width, height);
               final target = mobile
@@ -412,6 +464,7 @@ class _EntryEditorState extends State<EntryEditor>
             },
           ),
           const SizedBox(height: 20),
+          if (medium == Medium.screen) buildPosterControls(),
           buildMediaSelector(),
           const SizedBox(height: 20),
           _WritingField(
@@ -486,7 +539,7 @@ class _EntryEditorState extends State<EntryEditor>
       child: const Text('取消'),
     );
     final saveButton = FilledButton(
-      onPressed: save,
+      onPressed: loadingPoster ? null : save,
       style: FilledButton.styleFrom(
         foregroundColor: Colors.white,
         backgroundColor: archiveAccent,
@@ -534,6 +587,126 @@ class _EntryEditorState extends State<EntryEditor>
           );
         },
       ),
+    );
+  }
+
+  Future<void> pickPoster({required bool local}) async {
+    if (loadingPoster) return;
+    setState(() {
+      loadingPoster = true;
+      posterError = null;
+    });
+    try {
+      if (local) {
+        final bytes = await chooseBookCover();
+        if (mounted && bytes != null) {
+          setState(() {
+            poster = bytes;
+            posterSource = '本地图片';
+          });
+        }
+      } else {
+        final selected = await showPosterPicker(
+          context,
+          lookup: widget.posters,
+          initial: title.text,
+          mobile: widget.mobile,
+        );
+        if (mounted && selected != null) {
+          setState(() {
+            poster = selected.bytes;
+            posterSource = selected.match.source.label;
+            year = selected.match.year;
+            kind = selected.match.kind;
+            title.text = selected.match.title;
+            invalidTitle = false;
+          });
+        }
+      }
+    } catch (_) {
+      if (mounted) setState(() => posterError = '无法读取图片，请重新选择。');
+    } finally {
+      if (mounted) setState(() => loadingPoster = false);
+    }
+  }
+
+  Widget buildPosterControls() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            SizedBox(
+              width: 66,
+              height: 99,
+              child: ColoredBox(
+                color: archiveLine,
+                child: poster == null
+                    ? const Icon(Icons.movie_outlined, color: archiveMuted)
+                    : Image.memory(
+                        poster!,
+                        fit: BoxFit.cover,
+                        cacheWidth: 180,
+                        semanticLabel: '已选海报',
+                      ),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: loadingPoster
+                        ? null
+                        : () => pickPoster(local: false),
+                    icon: const Icon(Icons.search),
+                    label: const Text('查找海报'),
+                  ),
+                  TextButton(
+                    onPressed: loadingPoster
+                        ? null
+                        : () => pickPoster(local: true),
+                    child: const Text('选择本地图片'),
+                  ),
+                  if (posterSource.isNotEmpty)
+                    Text(
+                      [posterSource, if (year.isNotEmpty) year].join('  ·  '),
+                      style: const TextStyle(fontSize: 13, color: archiveMuted),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        if (posterError != null) Text(posterError!),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 16,
+          runSpacing: 4,
+          children: [
+            DropdownButton<ScreenKind>(
+              value: kind,
+              hint: const Text('影视类型'),
+              items: [
+                for (final k in ScreenKind.values)
+                  DropdownMenuItem(value: k, child: Text(k.label)),
+              ],
+              onChanged: (v) => setState(() => kind = v),
+            ),
+            DropdownButton<WatchStatus>(
+              value: watchStatus,
+              hint: const Text('观看状态'),
+              items: [
+                for (final s in WatchStatus.values)
+                  DropdownMenuItem(value: s, child: Text(s.label)),
+              ],
+              onChanged: (v) => setState(() => watchStatus = v),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+      ],
     );
   }
 

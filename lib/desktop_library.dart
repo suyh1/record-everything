@@ -7,7 +7,7 @@ import 'library.dart';
 class DesktopLibrary extends StatefulWidget {
   const DesktopLibrary({
     super.key,
-    this.bookShelf,
+    this.shelf,
     this.onFindBook,
     required this.entries,
     required this.filter,
@@ -16,7 +16,7 @@ class DesktopLibrary extends StatefulWidget {
     required this.expanded,
   });
 
-  final Widget? bookShelf;
+  final Widget? shelf;
   final VoidCallback? onFindBook;
   final List<Entry> entries;
   final Medium? filter;
@@ -96,7 +96,7 @@ class _DesktopLibraryState extends State<DesktopLibrary> {
                       _Toolbar(addAnchor: _addAnchor, onAdd: _add),
                       Expanded(
                         child:
-                            widget.bookShelf ??
+                            widget.shelf ??
                             LayoutBuilder(builder: _buildCatalog),
                       ),
                     ],
@@ -531,7 +531,7 @@ class _CatalogIntro extends StatelessWidget {
                 ),
               ),
               if (count > 0)
-                _ViewMode(asList: asList, onChanged: onListChanged)
+                ArchiveViewMode(asList: asList, onChanged: onListChanged)
               else if (onClear != null)
                 TextButton(onPressed: onClear, child: const Text('查看全部作品')),
             ],
@@ -544,62 +544,6 @@ class _CatalogIntro extends StatelessWidget {
                 style: const TextStyle(fontSize: 16, color: archiveMuted),
               ),
             ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ViewMode extends StatelessWidget {
-  const _ViewMode({required this.asList, required this.onChanged});
-  final bool asList;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border.all(color: archiveLine),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: ArchiveSelectionTrack(
-              count: 2,
-              index: asList ? 1 : 0,
-              color: const Color(0xffeae8e2),
-              radius: 7,
-            ),
-          ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final list in [false, true])
-                Semantics(
-                  selected: list == asList,
-                  child: IconButton(
-                    key: ValueKey(list ? 'view-list' : 'view-grid'),
-                    tooltip: list ? '列表视图' : '封面视图',
-                    onPressed: () => onChanged(list),
-                    iconSize: 20,
-                    style: IconButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      backgroundColor: Colors.transparent,
-                      foregroundColor: list == asList
-                          ? archiveInk
-                          : archiveMuted,
-                    ),
-                    icon: Icon(
-                      list ? Icons.view_list_outlined : Icons.grid_view_rounded,
-                    ),
-                  ),
-                ),
-            ],
-          ),
         ],
       ),
     );

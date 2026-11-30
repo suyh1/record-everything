@@ -4,7 +4,9 @@
 
 应用使用仓库锁定的 Flutter 3.50.1 和 Dart 3.14。启动时由 `path_provider` 取得应用支持目录，打开 `library.sqlite3`。SQLite 原生库、Noto Sans SC 字体和媒体分类图随包分发。网络书目检索和封面下载由独立的 Open Library 客户端执行。用户选定的封面以 BLOB 写入 SQLite，重开书目时可离线显示。[SDK 版本](../.flutter-version) · [依赖声明](../pubspec.yaml) · [SQLite 运行库](https://pub.dev/packages/sqlite3) · [字体来源](https://github.com/google/fonts/tree/5026800714d07231937d92eb4cceabf06e05d74e/ofl/notosanssc)
 
-`LibraryPage` 根据运行平台选择移动端或桌面端外壳，按媒体选择路由。进入「书籍」展示 `BookShelf`，已有书籍打开详情，新建书籍打开书目表单。影视和游戏沿用基础作品编辑器。书籍领域数据与统计口径由 `lib/books` 共享，布局由各入口按平台和可用空间决定。[应用入口](../lib/main.dart) · [阅读书架](../lib/books/book_shelf.dart) · [书籍详情](../lib/books/book_detail.dart)
+`LibraryPage` 根据运行平台选择移动端或桌面端外壳，按媒体选择路由。进入「书籍」展示 `BookShelf`，已有书籍打开详情，新建书籍打开书目表单。进入「影视」展示 `ScreenShelf`，作品编辑器可按片名选海报、记录观看状态。书籍领域数据与统计口径由 `lib/books` 共享。[应用入口](../lib/main.dart) · [阅读书架](../lib/books/book_shelf.dart) · [影视片库](../lib/screen/screen_shelf.dart)
+
+片库目录只读作品和海报元数据，显示封面时才加载 SQLite 中的图片。影视详情与作品在同一事务内保存。旧影视沿用原来的 ID、标题和备注，用户可以随时补充海报与观看状态。网络搜索并发查询豆瓣与 TMDB，重复查询共用结果和正在进行的请求。公开页面、官方 API 与图片下载均限制等待时间和响应大小。[海报搜索](../lib/screen/poster_lookup.dart) · [影视存储](../lib/screen/screen_store.dart)
 
 ## SQLite 表与约束
 
