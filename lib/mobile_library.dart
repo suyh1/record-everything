@@ -124,16 +124,20 @@ class _Masthead extends StatelessWidget {
               onPressed: onSettings,
               icon: const Icon(Icons.settings_outlined, size: 20),
               label: const Text('设置'),
-              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              style: TextButton.styleFrom(
+                foregroundColor: archiveMuted,
+                minimumSize: const Size(48, 48),
+              ),
             ),
+            const SizedBox(width: 4),
             Builder(
               builder: (anchor) => IconButton.filled(
                 key: const ValueKey('add-work'),
                 tooltip: '添加作品',
                 onPressed: () => onEdit(anchor),
-                icon: const Icon(Icons.add, size: 24),
+                icon: const Icon(Icons.add_rounded, size: 24),
                 style: IconButton.styleFrom(
-                  backgroundColor: archiveInk,
+                  backgroundColor: archiveAccent,
                   foregroundColor: Colors.white,
                   minimumSize: const Size.square(48),
                 ),
@@ -182,6 +186,7 @@ class _Collection extends StatelessWidget {
                     color: archiveAccent,
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
+                    fontFeatures: archiveTabularFigures,
                   ),
                 ),
                 Semantics(

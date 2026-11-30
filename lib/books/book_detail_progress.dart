@@ -105,11 +105,22 @@ class _ProgressSummary extends StatelessWidget {
         ),
     ];
     final dark = Theme.of(context).brightness == Brightness.dark;
-    return DecoratedBox(
+    final highContrast = MediaQuery.highContrastOf(context);
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final radius = BorderRadius.circular(14);
+    final card = DecoratedBox(
       decoration: BoxDecoration(
-        color: dark ? Colors.black.withValues(alpha: .42) : archiveSurface,
-        border: Border.all(color: Theme.of(context).dividerColor),
-        borderRadius: BorderRadius.circular(14),
+        color: dark
+            ? (highContrast
+                  ? const Color(0xee16171a)
+                  : Colors.black.withValues(alpha: .44))
+            : archiveSurface,
+        border: Border.all(
+          color: dark
+              ? Colors.white.withValues(alpha: highContrast ? .36 : .18)
+              : Theme.of(context).dividerColor,
+        ),
+        borderRadius: radius,
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -209,6 +220,7 @@ class _ProgressSummary extends StatelessWidget {
                                   style: const TextStyle(
                                     fontSize: 25,
                                     fontWeight: FontWeight.w700,
+                                    fontFeatures: archiveTabularFigures,
                                   ),
                                 ),
                                 const SizedBox(
@@ -275,6 +287,14 @@ class _ProgressSummary extends StatelessWidget {
         ),
       ),
     );
+    if (!dark || highContrast || reduced) return card;
+    return ClipRRect(
+      borderRadius: radius,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: card,
+      ),
+    );
   }
 }
 
@@ -307,6 +327,7 @@ class _ReadingMetrics extends StatelessWidget {
                     style: const TextStyle(
                       fontWeight: FontWeight.w600,
                       fontSize: 17,
+                      fontFeatures: archiveTabularFigures,
                     ),
                   ),
                   Text(

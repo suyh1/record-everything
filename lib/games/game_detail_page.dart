@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../archive_style.dart';
 import '../artwork_detail_page.dart';
 import '../library.dart';
 import 'game_store.dart';
@@ -91,11 +92,35 @@ class _GameDetailPageState extends State<GameDetailPage> {
               ),
         ],
         if (entry.note.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          const Text('作品备注', style: TextStyle(fontWeight: FontWeight.w600)),
-          Text(entry.note),
+          const SizedBox(height: 18),
+          Container(
+            padding: const EdgeInsets.only(left: 12),
+            decoration: BoxDecoration(
+              border: Border(
+                left: BorderSide(
+                  color: Colors.white.withValues(alpha: .42),
+                  width: 2,
+                ),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '作品备注',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white70,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(entry.note, style: const TextStyle(height: 1.55)),
+              ],
+            ),
+          ),
         ],
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
         Builder(
           builder: (anchor) => OutlinedButton.icon(
             onPressed: () => _edit(anchor, find: true),
@@ -108,7 +133,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
     Widget playSection({required bool showDivider}) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (showDivider) ...[const Divider(), const SizedBox(height: 6)],
+        if (showDivider) ...[const Divider(), const SizedBox(height: 10)],
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -116,7 +141,11 @@ class _GameDetailPageState extends State<GameDetailPage> {
           children: [
             const Text(
               '游玩记录',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -.3,
+              ),
             ),
             Builder(
               builder: (anchor) => TextButton.icon(
@@ -130,23 +159,65 @@ class _GameDetailPageState extends State<GameDetailPage> {
             ),
           ],
         ),
-        for (final run in runs)
+        for (var i = 0; i < runs.length; i++) ...[
+          if (i > 0)
+            Divider(height: 1, color: Colors.white.withValues(alpha: .14)),
           Builder(
-            builder: (anchor) => ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text('第 ${run.number} 周目'),
-              subtitle: Text(
-                [
-                  if (run.status != null) run.status!.label,
-                  if (run.platform.isNotEmpty) run.platform,
-                  if (run.minutes != null) '${run.minutes} 分钟',
-                  if (run.note.isNotEmpty) run.note,
-                ].join(' · '),
-              ),
-              trailing: const Icon(Icons.edit_outlined, size: 18),
-              onTap: () => _edit(anchor, run: run),
-            ),
+            builder: (anchor) {
+              final run = runs[i];
+              return ListTile(
+                contentPadding: const EdgeInsets.symmetric(vertical: 4),
+                title: Row(
+                  children: [
+                    Text(
+                      '第 ${run.number} 周目',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: archiveTabularFigures,
+                      ),
+                    ),
+                    if (run.status != null) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: .36),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: .22),
+                          ),
+                        ),
+                        child: Text(
+                          run.status!.label,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                subtitle: Text(
+                  [
+                    if (run.platform.isNotEmpty) run.platform,
+                    if (run.minutes != null) '${run.minutes} 分钟',
+                    if (run.note.isNotEmpty) run.note,
+                  ].join(' · '),
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontFeatures: archiveTabularFigures,
+                  ),
+                ),
+                trailing: const Icon(Icons.edit_outlined, size: 18),
+                onTap: () => _edit(anchor, run: run),
+              );
+            },
           ),
+        ],
       ],
     );
     return ArtworkDetailPage(

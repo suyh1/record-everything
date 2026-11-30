@@ -180,6 +180,70 @@ class _ArchiveAppState extends State<ArchiveApp> {
       scaffoldBackgroundColor: archivePaper,
       dividerColor: archiveLine,
       focusColor: archiveAccent.withValues(alpha: .16),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: archivePaper,
+        foregroundColor: archiveInk,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+        elevation: 0,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: archivePaper,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: archiveLine),
+        ),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: archivePaper,
+        surfaceTintColor: Colors.transparent,
+        dragHandleColor: Color(0xffb5b3ac),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: archiveInk,
+          side: const BorderSide(color: archiveLine),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: archiveSurface,
+        selectedColor: const Color(0xfff4e3db),
+        side: const BorderSide(color: archiveLine),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+        labelStyle: const TextStyle(
+          fontFamily: 'Archive Sans',
+          fontSize: 14,
+          color: archiveInk,
+          fontWeight: FontWeight.w500,
+        ),
+        secondaryLabelStyle: const TextStyle(
+          fontFamily: 'Archive Sans',
+          fontSize: 14,
+          color: archiveAccent,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: archiveSurface,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: archiveLine),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: archiveLine),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: archiveInk, width: 1.3),
+        ),
+      ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: archiveInk,

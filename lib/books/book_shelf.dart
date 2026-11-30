@@ -51,6 +51,7 @@ class _BookShelfState extends State<BookShelf> {
   late Map<int, int> noteCounts;
   final search = TextEditingController();
   final filters = <BookFacet, String>{};
+  final _seen = <int>{};
   BookStatus? status;
   _Order order = _Order.recent;
   bool reverseOrder = false;
@@ -292,12 +293,21 @@ class _BookShelfState extends State<BookShelf> {
         final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
         Widget bookTile(BuildContext context, int index) {
           final book = results[index];
-          return _BookTile(
+          final tile = _BookTile(
             book: book,
             progress: progressFor(book),
             onOpen: () => detail(book.id),
             tiled: grid,
           );
+          return grid
+              ? ArchiveListEntrance(
+                  key: ValueKey(book.id),
+                  id: book.id,
+                  seen: _seen,
+                  index: index,
+                  child: tile,
+                )
+              : tile;
         }
 
         final actions = [
@@ -470,10 +480,22 @@ class _BookShelfState extends State<BookShelf> {
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 4),
+                              const SizedBox(width: 6),
                               IconButton(
                                 onPressed: chooseFilters,
                                 tooltip: '筛选与排序',
+                                style: IconButton.styleFrom(
+                                  minimumSize: const Size(48, 48),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                    side: BorderSide(
+                                      color: filters.isEmpty
+                                          ? archiveLine
+                                          : archiveAccent.withValues(alpha: .5),
+                                    ),
+                                  ),
+                                  backgroundColor: archiveSurface,
+                                ),
                                 icon: Icon(
                                   Icons.tune,
                                   color: filters.isEmpty
@@ -481,11 +503,11 @@ class _BookShelfState extends State<BookShelf> {
                                       : archiveAccent,
                                 ),
                               ),
-                              IconButton(
-                                key: ValueKey(grid ? 'view-list' : 'view-grid'),
-                                tooltip: grid ? '列表视图' : '封面视图',
-                                onPressed: () {
-                                  final next = !grid;
+                              const SizedBox(width: 6),
+                              ArchiveViewMode(
+                                asList: !grid,
+                                onChanged: (asList) {
+                                  final next = !asList;
                                   setState(() => grid = next);
                                   try {
                                     catalog.saveCoverView(
@@ -496,54 +518,52 @@ class _BookShelfState extends State<BookShelf> {
                                     // Keep the toggled view for this session if saving fails.
                                   }
                                 },
-                                icon: Icon(
-                                  grid
-                                      ? Icons.view_list_outlined
-                                      : Icons.grid_view,
-                                ),
                               ),
                             ],
                           ),
                           if (filters.isNotEmpty)
-                            Wrap(
-                              spacing: 6,
-                              children: [
-                                for (final f in filters.entries)
-                                  InputChip(
-                                    label: Text('${f.key.label} · ${f.value}'),
-                                    onDeleted: () =>
-                                        setState(() => filters.remove(f.key)),
-                                  ),
-                              ],
-                            ),
-                          const SizedBox(height: 10),
-                          SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              children: [
-                                for (final s in <BookStatus?>[
-                                  null,
-                                  ...BookStatus.values,
-                                ])
-                                  Padding(
-                                    padding: const EdgeInsets.only(right: 6),
-                                    child: ChoiceChip(
-                                      showCheckmark: false,
-                                      label: Text(s?.label ?? '全部状态'),
-                                      selected: status == s,
-                                      onSelected: (_) =>
-                                          setState(() => status = s),
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                children: [
+                                  for (final f in filters.entries)
+                                    InputChip(
+                                      label: Text('${f.key.label} · ${f.value}'),
+                                      onDeleted: () =>
+                                          setState(() => filters.remove(f.key)),
                                     ),
-                                  ),
-                              ],
+                                ],
+                              ),
+                            ),
+                          const SizedBox(height: 12),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: widget.mobile ? double.infinity : 580,
+                              ),
+                              child: ArchiveSegmented<BookStatus?>(
+                                selected: status,
+                                accentColor: Medium.book.identityColor,
+                                compact: !widget.mobile,
+                                onSelected: (s) => setState(() => status = s),
+                                items: [
+                                  (value: null, label: '全部状态'),
+                                  for (final s in BookStatus.values)
+                                    (value: s, label: s.label),
+                                ],
+                              ),
                             ),
                           ),
-                          const SizedBox(height: 18),
+                          const SizedBox(height: 16),
                           Text(
                             '${results.length} 本书 · ${order.label}${reverseOrder ? '（反向）' : ''}',
                             style: const TextStyle(
                               color: archiveMuted,
                               fontSize: 13,
+                              fontFeatures: archiveTabularFigures,
                             ),
                           ),
                           const SizedBox(height: 8),
@@ -761,6 +781,7 @@ class _CurrentRoundSummary extends StatelessWidget {
             color: Colors.white,
             fontWeight: FontWeight.w600,
             fontSize: 17,
+            fontFeatures: archiveTabularFigures,
           ),
         ),
         if (fraction != null) ...[
@@ -803,11 +824,20 @@ class _CurrentRoundSummary extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 8),
-        Text('本遍累计 $duration', style: const TextStyle(color: Colors.white70)),
+        Text(
+          '本遍累计 $duration',
+          style: const TextStyle(
+            color: Colors.white70,
+            fontFeatures: archiveTabularFigures,
+          ),
+        ),
         if (day != null)
           Text(
             '最近打卡 ${day.year}/${day.month}/${day.day}',
-            style: const TextStyle(color: Colors.white70),
+            style: const TextStyle(
+              color: Colors.white70,
+              fontFeatures: archiveTabularFigures,
+            ),
           ),
       ],
     );
@@ -918,13 +948,22 @@ class _BookTile extends StatelessWidget {
                 details,
               ],
             )
-          : Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
+          : Container(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              decoration: const BoxDecoration(
+                border: Border(bottom: BorderSide(color: archiveLine)),
+              ),
               child: Row(
                 children: [
                   CatalogThumbnail(medium: Medium.book, workId: book.id),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 12),
                   Expanded(child: details),
+                  const SizedBox(width: 8),
+                  const Icon(
+                    Icons.north_east_rounded,
+                    color: archiveMuted,
+                    size: 18,
+                  ),
                 ],
               ),
             ),

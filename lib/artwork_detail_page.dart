@@ -58,15 +58,32 @@ class ArtworkDetailPage extends StatelessWidget {
     final width = (available * .34).clamp(76.0, mobile ? 124.0 : 150.0);
     return Row(
       children: [
-        SizedBox(
+        Container(
           width: width,
           height: width * 1.5,
-          child: ColoredBox(
-            color: immersive ? Colors.transparent : medium.tint,
-            child: artwork == null
-                ? MediaArtwork(medium: medium)
-                : RawImage(image: artwork.image, fit: BoxFit.contain),
+          decoration: BoxDecoration(
+            color: immersive ? Colors.black26 : medium.tint,
+            boxShadow: immersive
+                ? const [
+                    BoxShadow(
+                      color: Color(0x66000000),
+                      blurRadius: 22,
+                      offset: Offset(0, 10),
+                    ),
+                  ]
+                : null,
           ),
+          foregroundDecoration: BoxDecoration(
+            border: Border.all(
+              color: immersive
+                  ? Colors.white.withValues(alpha: .22)
+                  : archiveInk.withValues(alpha: .10),
+              width: .75,
+            ),
+          ),
+          child: artwork == null
+              ? MediaArtwork(medium: medium)
+              : RawImage(image: artwork.image, fit: BoxFit.contain),
         ),
         SizedBox(width: mobile ? 16 : 24),
         Expanded(child: _title(immersive)),
@@ -178,38 +195,62 @@ class ArtworkDetailPage extends StatelessWidget {
           displayColor: Colors.white,
         ),
         iconTheme: const IconThemeData(color: Colors.white),
-        dividerColor: Colors.white30,
+        dividerColor: Colors.white24,
+        dialogTheme: DialogThemeData(
+          backgroundColor: const Color(0xff25262a),
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: Colors.white.withValues(alpha: .16)),
+          ),
+        ),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: Colors.black.withValues(alpha: .36),
+          labelStyle: const TextStyle(color: Colors.white70),
+          hintStyle: const TextStyle(color: Colors.white54),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: Colors.white.withValues(alpha: .30)),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: Colors.white.withValues(alpha: .30)),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: const BorderSide(color: Colors.white, width: 1.3),
+          ),
+        ),
         filledButtonTheme: FilledButtonThemeData(
           style: FilledButton.styleFrom(
             backgroundColor: archivePaper,
             foregroundColor: archiveInk,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(9),
-            ),
+            shape: const StadiumBorder(),
           ),
         ),
         outlinedButtonTheme: OutlinedButtonThemeData(
           style: OutlinedButton.styleFrom(
             foregroundColor: Colors.white,
-            side: const BorderSide(color: Colors.white54),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(9),
-            ),
+            backgroundColor: Colors.black.withValues(alpha: .28),
+            side: BorderSide(color: Colors.white.withValues(alpha: .36)),
+            shape: const StadiumBorder(),
           ),
         ),
         textButtonTheme: TextButtonThemeData(
           style: TextButton.styleFrom(foregroundColor: Colors.white),
         ),
         chipTheme: ChipThemeData(
-          backgroundColor: Colors.black.withValues(alpha: .42),
+          backgroundColor: Colors.black.withValues(alpha: .38),
           selectedColor: archivePaper,
+          shape: const StadiumBorder(),
           labelStyle: base.textTheme.labelLarge?.copyWith(color: Colors.white),
           secondaryLabelStyle: base.textTheme.labelLarge?.copyWith(
             color: archiveInk,
             fontWeight: FontWeight.w700,
           ),
           checkmarkColor: archiveInk,
-          side: const BorderSide(color: Colors.white54),
+          side: BorderSide(color: Colors.white.withValues(alpha: .34)),
         ),
       ),
       child: page,

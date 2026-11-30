@@ -10,8 +10,10 @@ const archivePaper = Color(0xfffaf9f6);
 const archiveAccent = Color(0xffb84024);
 const archiveMuted = Color(0xff62625f);
 const archiveLine = Color(0xffdfded8);
+const archiveTrack = Color(0xfff1f0ec);
 
 const archiveSurface = Color(0xffffffff);
+const archiveTabularFigures = [FontFeature.tabularFigures()];
 const posterThumbnailSize = Size(40, 60);
 const posterPreviewSize = Size(76, 114);
 
@@ -195,14 +197,28 @@ class CatalogThumbnail extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox.fromSize(
     size: posterThumbnailSize,
-    child: ColoredBox(
-      color: medium.tint,
-      child: MediaArtwork(
-        medium: medium,
-        workId: workId,
-        cacheWidth:
-            (posterThumbnailSize.width * MediaQuery.devicePixelRatioOf(context))
-                .ceil(),
+    child: DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(2),
+        border: Border.all(
+          color: archiveInk.withValues(alpha: .10),
+          width: .75,
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(2),
+        child: ColoredBox(
+          color: medium.tint,
+          child: MediaArtwork(
+            medium: medium,
+            workId: workId,
+            cacheWidth:
+                (posterThumbnailSize.width *
+                        MediaQuery.devicePixelRatioOf(context))
+                    .ceil(),
+          ),
+        ),
       ),
     ),
   );
@@ -216,15 +232,24 @@ class PortraitPoster extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AspectRatio(
     aspectRatio: 2 / 3,
-    child: ColoredBox(
-      color: medium.tint,
-      child: LayoutBuilder(
-        builder: (context, box) => MediaArtwork(
-          medium: medium,
-          workId: workId,
-          fit: BoxFit.cover,
-          cacheHeight: (box.maxHeight * MediaQuery.devicePixelRatioOf(context))
-              .ceil(),
+    child: DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        border: Border.all(
+          color: archiveInk.withValues(alpha: .09),
+          width: .75,
+        ),
+      ),
+      child: ColoredBox(
+        color: medium.tint,
+        child: LayoutBuilder(
+          builder: (context, box) => MediaArtwork(
+            medium: medium,
+            workId: workId,
+            fit: BoxFit.cover,
+            cacheHeight:
+                (box.maxHeight * MediaQuery.devicePixelRatioOf(context)).ceil(),
+          ),
         ),
       ),
     ),
@@ -532,6 +557,170 @@ class _ArchiveListEntranceState extends State<ArchiveListEntrance>
   void dispose() {
     _entrance?.dispose();
     super.dispose();
+  }
+}
+
+class ArchiveSegmented<T> extends StatelessWidget {
+  const ArchiveSegmented({
+    super.key,
+    required this.items,
+    required this.selected,
+    required this.onSelected,
+    this.accentColor = archiveInk,
+    this.compact = false,
+  });
+
+  final List<({T value, String label})> items;
+  final T selected;
+  final ValueChanged<T> onSelected;
+  final Color accentColor;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final selectedIndex = items.indexWhere((item) => item.value == selected);
+    final activeIndex = selectedIndex < 0 ? 0 : selectedIndex;
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final minItemWidth = (compact ? 62.0 : 72.0) * textScale;
+    final minHeight = compact ? 40.0 : 48.0;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final canFitTrack =
+            box.hasBoundedWidth &&
+            items.isNotEmpty &&
+            items.length * minItemWidth + 8 <= box.maxWidth;
+        if (canFitTrack) {
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              color: archiveTrack,
+              border: Border.all(color: archiveLine),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(3),
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: ArchiveSelectionTrack(
+                      count: items.length,
+                      index: activeIndex,
+                      color: archiveSurface,
+                      radius: 7,
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      for (final item in items)
+                        Expanded(
+                          child: _SegmentOption(
+                            label: item.label,
+                            selected: item.value == selected,
+                            accentColor: accentColor,
+                            minHeight: minHeight - 6,
+                            solidBackground: false,
+                            onTap: () => onSelected(item.value),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: archiveTrack,
+              border: Border.all(color: archiveLine),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(3),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final item in items)
+                    _SegmentOption(
+                      label: item.label,
+                      selected: item.value == selected,
+                      accentColor: accentColor,
+                      minHeight: minHeight - 6,
+                      solidBackground: true,
+                      onTap: () => onSelected(item.value),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SegmentOption extends StatelessWidget {
+  const _SegmentOption({
+    required this.label,
+    required this.selected,
+    required this.accentColor,
+    required this.minHeight,
+    required this.solidBackground,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final Color accentColor;
+  final double minHeight;
+  final bool solidBackground;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: AnimatedContainer(
+        duration: reduced ? Duration.zero : const Duration(milliseconds: 160),
+        decoration: BoxDecoration(
+          color: solidBackground && selected
+              ? archiveSurface
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(7),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(7),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minWidth: 48,
+                minHeight: math.max(40, minHeight),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Center(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      color: selected ? accentColor : archiveMuted,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

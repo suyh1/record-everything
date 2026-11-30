@@ -29,6 +29,7 @@ Future<bool?> showBookNoteEditor(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      showDragHandle: true,
       builder: (_) => editor,
     );
   }

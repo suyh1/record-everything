@@ -186,37 +186,49 @@ class _BookStatsPageState extends State<BookStatsPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Container(
-                    width: 168,
+                    width: 176,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
                       vertical: 16,
                     ),
                     decoration: const BoxDecoration(
+                      color: archiveTrack,
                       border: Border(right: BorderSide(color: archiveLine)),
                     ),
-                    child: Column(
-                      children: [
-                        for (final tab in _View.values)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 6),
-                            child: ListTile(
-                              dense: true,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: Column(
+                        children: [
+                          for (final tab in _View.values)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 6),
+                              child: ListTile(
+                                dense: true,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                horizontalTitleGap: 10,
+                                minLeadingWidth: 22,
+                                selected: section == tab,
+                                selectedColor: archiveInk,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                selectedTileColor: const Color(0xffe4e2dd),
+                                leading: Icon(tab.icon, size: 20),
+                                title: Text(
+                                  tab.label,
+                                  style: TextStyle(
+                                    fontWeight: section == tab
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                  ),
+                                ),
+                                onTap: () => setState(() => section = tab),
                               ),
-                              horizontalTitleGap: 10,
-                              minLeadingWidth: 22,
-                              selected: section == tab,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              selectedTileColor: const Color(0xfff4e5df),
-                              leading: Icon(tab.icon, size: 20),
-                              title: Text(tab.label),
-                              onTap: () => setState(() => section = tab),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                   Expanded(child: body),
@@ -226,18 +238,15 @@ class _BookStatsPageState extends State<BookStatsPage> {
             return Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 4,
-                    children: [
+                  padding: const EdgeInsets.fromLTRB(18, 4, 18, 6),
+                  child: ArchiveSegmented<_View>(
+                    selected: section,
+                    accentColor: archiveAccent,
+                    compact: true,
+                    onSelected: (tab) => setState(() => section = tab),
+                    items: [
                       for (final tab in _View.values)
-                        ChoiceChip(
-                          label: Text(tab.label),
-                          selected: section == tab,
-                          showCheckmark: false,
-                          onSelected: (_) => setState(() => section = tab),
-                        ),
+                        (value: tab, label: tab.label),
                     ],
                   ),
                 ),
@@ -274,18 +283,21 @@ class _BookStatsPageState extends State<BookStatsPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: 4,
-          runSpacing: 4,
-          children: [
-            for (final value in ReadingPeriod.values)
-              ChoiceChip(
-                label: Text(value.label),
-                selected: value == period,
-                showCheckmark: false,
-                onSelected: (_) => _period(value),
-              ),
-          ],
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: ArchiveSegmented<ReadingPeriod>(
+              selected: period,
+              accentColor: archiveInk,
+              compact: true,
+              onSelected: _period,
+              items: [
+                for (final value in ReadingPeriod.values)
+                  (value: value, label: value.label),
+              ],
+            ),
+          ),
         ),
         const SizedBox(height: 10),
         Row(
@@ -293,7 +305,9 @@ class _BookStatsPageState extends State<BookStatsPage> {
             Expanded(
               child: Text(
                 rangeLabel,
-                style: Theme.of(context).textTheme.titleMedium,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontFeatures: archiveTabularFigures,
+                ),
               ),
             ),
             if (period != ReadingPeriod.all &&
@@ -331,6 +345,7 @@ class _BookStatsPageState extends State<BookStatsPage> {
                   height: 1.25,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
+                  fontFeatures: archiveTabularFigures,
                 ),
               ),
               const SizedBox(height: 14),
@@ -344,7 +359,13 @@ class _BookStatsPageState extends State<BookStatsPage> {
                     '${summary.finishedTitles} 本读完',
                     '${summary.words} 字估算',
                   ])
-                    Text(label, style: const TextStyle(color: Colors.white)),
+                    Text(
+                      label,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontFeatures: archiveTabularFigures,
+                      ),
+                    ),
                 ],
               ),
             ],
@@ -462,7 +483,13 @@ class _BookStatsPageState extends State<BookStatsPage> {
           runSpacing: 2,
           children: [
             Text(name),
-            Text(_duration(value), style: const TextStyle(color: archiveMuted)),
+            Text(
+              _duration(value),
+              style: const TextStyle(
+                color: archiveMuted,
+                fontFeatures: archiveTabularFigures,
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 5),
@@ -615,6 +642,7 @@ class _BookStatsPageState extends State<BookStatsPage> {
                   style: TextStyle(
                     color: selected ? Colors.white : archiveInk,
                     fontWeight: active ? FontWeight.w800 : FontWeight.w400,
+                    fontFeatures: archiveTabularFigures,
                   ),
                 ),
                 Container(

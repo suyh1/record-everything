@@ -23,6 +23,7 @@ Future<void> showBookTransfer(BuildContext context, BookStore store) async {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      showDragHandle: true,
       builder: (_) => FractionallySizedBox(
         heightFactor: .88,
         child: _Transfer(store: store),

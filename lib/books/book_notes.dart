@@ -155,6 +155,8 @@ class _NotesPageState extends State<_NotesPage> {
       floatingActionButton: titles.isEmpty
           ? null
           : FloatingActionButton.extended(
+              backgroundColor: archiveAccent,
+              foregroundColor: Colors.white,
               onPressed: edit,
               icon: const Icon(Icons.edit_outlined),
               label: const Text('写笔记'),

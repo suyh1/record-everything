@@ -305,12 +305,16 @@ class _Sidebar extends StatelessWidget {
                   ? TextButton.icon(
                       key: const ValueKey('open-settings'),
                       onPressed: onSettings,
+                      style: TextButton.styleFrom(
+                        foregroundColor: archiveMuted,
+                      ),
                       icon: const Icon(Icons.settings_outlined, size: 20),
                       label: const Text('设置'),
                     )
                   : IconButton(
                       key: const ValueKey('open-settings'),
                       onPressed: onSettings,
+                      color: archiveMuted,
                       icon: const Icon(Icons.settings_outlined),
                       tooltip: '设置',
                     ),

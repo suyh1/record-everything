@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../archive_style.dart';
 import '../artwork_detail_page.dart';
 import '../entry_editor.dart';
 import '../library.dart';
@@ -340,43 +341,41 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
             child: Text(meta.join('  ·  ')),
           ),
         Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: DefaultTextStyle.merge(
-            style: TextStyle(
-              fontSize: widget.mobile ? 16 : 14,
-              fontWeight: FontWeight.w700,
-            ),
-            child: Wrap(
-              spacing: 16,
-              runSpacing: 4,
-              children: [
-                if (facts['TMDB 评分'] != null) Text('TMDB  ${facts['TMDB 评分']}'),
-                if (score != null)
-                  Text('$douban  ${score.toStringAsFixed(1)} / 10')
-                else if (ratingStatus == '暂时无法获取')
-                  TextButton(
-                    onPressed: () => _loadDouban(refresh: true),
-                    child: const Text('重试豆瓣评分'),
-                  )
-                else
-                  Text(
-                    '$douban  $ratingStatus',
-                    style: const TextStyle(fontWeight: FontWeight.normal),
-                  ),
-              ],
-            ),
+          padding: const EdgeInsets.only(top: 10),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (facts['TMDB 评分'] != null)
+                _ScorePill(label: 'TMDB', value: facts['TMDB 评分']!),
+              if (score != null)
+                _ScorePill(
+                  label: douban,
+                  value: '${score.toStringAsFixed(1)} / 10',
+                )
+              else if (ratingStatus == '暂时无法获取')
+                TextButton(
+                  onPressed: () => _loadDouban(refresh: true),
+                  child: const Text('重试豆瓣评分'),
+                )
+              else
+                _ScorePill(label: douban, value: ratingStatus, muted: true),
+            ],
           ),
         ),
         if ((facts['导演'] ?? facts['主创']) != null)
           Padding(
-            padding: const EdgeInsets.only(top: 6),
+            padding: const EdgeInsets.only(top: 10),
             child: Text(
               facts['导演'] != null ? '导演　${facts['导演']}' : '主创　${facts['主创']}',
+              style: const TextStyle(color: Colors.white),
             ),
           ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
         Wrap(
-          spacing: 6,
+          spacing: 8,
+          runSpacing: 6,
           children: [
             for (final status in WatchStatus.values)
               ChoiceChip(
@@ -387,9 +386,33 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
           ],
         ),
         if (entry.note.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          const Text('我的观影笔记', style: TextStyle(fontWeight: FontWeight.w700)),
-          Text(entry.note),
+          const SizedBox(height: 18),
+          Container(
+            padding: const EdgeInsets.only(left: 12),
+            decoration: BoxDecoration(
+              border: Border(
+                left: BorderSide(
+                  color: Colors.white.withValues(alpha: .42),
+                  width: 2,
+                ),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '我的观影笔记',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white70,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(entry.note, style: const TextStyle(height: 1.55)),
+              ],
+            ),
+          ),
         ],
       ],
     );
@@ -697,18 +720,72 @@ class _ScreenScrollPosition extends ScrollPositionWithSingleContext {
   }
 }
 
+class _ScorePill extends StatelessWidget {
+  const _ScorePill({
+    required this.label,
+    required this.value,
+    this.muted = false,
+  });
+  final String label, value;
+  final bool muted;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    decoration: BoxDecoration(
+      color: Colors.black.withValues(alpha: .34),
+      borderRadius: BorderRadius.circular(8),
+      border: Border.all(color: Colors.white.withValues(alpha: .18)),
+    ),
+    child: Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: '$label  ',
+            style: const TextStyle(
+              fontSize: 13,
+              color: Colors.white70,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          TextSpan(
+            text: value,
+            style: TextStyle(
+              fontSize: 14,
+              color: muted ? Colors.white70 : Colors.white,
+              fontWeight: muted ? FontWeight.w400 : FontWeight.w700,
+              fontFeatures: archiveTabularFigures,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 class _SectionHeading extends StatelessWidget {
   const _SectionHeading(this.title);
   final String title;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 9),
-    child: Semantics(
-      header: true,
-      child: Text(
-        title,
-        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-      ),
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Divider(height: 1, color: Colors.white.withValues(alpha: .18)),
+        const SizedBox(height: 14),
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -.3,
+            ),
+          ),
+        ),
+      ],
     ),
   );
 }
@@ -742,22 +819,35 @@ class _Cast extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SizedBox(
+                    Container(
                       width: 100,
                       height: 115,
-                      child: actor.photo.isEmpty
-                          ? fallback
-                          : Image.network(
-                              actor.photo,
-                              cacheWidth:
-                                  (100 * MediaQuery.devicePixelRatioOf(context))
-                                      .ceil(),
-                              fit: BoxFit.cover,
-                              excludeFromSemantics: true,
-                              frameBuilder: (_, child, frame, _) =>
-                                  frame == null ? fallback : child,
-                              errorBuilder: (_, _, _) => fallback,
-                            ),
+                      foregroundDecoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: .18),
+                          width: .75,
+                        ),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: actor.photo.isEmpty
+                            ? fallback
+                            : Image.network(
+                                actor.photo,
+                                cacheWidth:
+                                    (100 *
+                                            MediaQuery.devicePixelRatioOf(
+                                              context,
+                                            ))
+                                        .ceil(),
+                                fit: BoxFit.cover,
+                                excludeFromSemantics: true,
+                                frameBuilder: (_, child, frame, _) =>
+                                    frame == null ? fallback : child,
+                                errorBuilder: (_, _, _) => fallback,
+                              ),
+                      ),
                     ),
                     const SizedBox(height: 5),
                     Text(

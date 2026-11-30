@@ -144,22 +144,29 @@ class _ReadingTrendState extends State<ReadingTrend> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: 4,
-          children: [
-            for (final m in _Metric.values)
-              ChoiceChip(
-                label: Text(m.label),
-                showCheckmark: false,
-                selected: m == metric,
-                onSelected: (_) => setState(() => metric = m),
-              ),
-          ],
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 320),
+            child: ArchiveSegmented<_Metric>(
+              selected: metric,
+              accentColor: archiveInk,
+              compact: true,
+              onSelected: (m) => setState(() => metric = m),
+              items: [
+                for (final m in _Metric.values) (value: m, label: m.label),
+              ],
+            ),
+          ),
         ),
         const SizedBox(height: 12),
         Text(
           '${current.label} · ${metric.format(series[selected])}',
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+            fontFeatures: archiveTabularFigures,
+          ),
         ),
         const SizedBox(height: 12),
         LayoutBuilder(

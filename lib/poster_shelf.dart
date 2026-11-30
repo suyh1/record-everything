@@ -30,6 +30,7 @@ class PosterShelf extends StatefulWidget {
 class _PosterShelfState extends State<PosterShelf> {
   String? _filter;
   bool _asList = false;
+  final _seen = <int>{};
 
   @override
   Widget build(BuildContext context) {
@@ -88,55 +89,49 @@ class _PosterShelfState extends State<PosterShelf> {
                           style: const TextStyle(
                             fontSize: 15,
                             color: archiveMuted,
+                            fontFeatures: archiveTabularFigures,
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 14),
                     const Divider(height: 1, color: archiveInk),
-                    if (entries.isNotEmpty)
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 2,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+                    if (entries.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Row(
                         children: [
-                          for (final status in <String?>[
-                            null,
-                            ...widget.statuses,
-                          ])
-                            Semantics(
-                              selected: status == _filter,
-                              child: TextButton(
-                                style: TextButton.styleFrom(
-                                  minimumSize: const Size(48, 48),
-                                  foregroundColor: status == _filter
-                                      ? widget.medium.identityColor
-                                      : archiveMuted,
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: mobile ? double.infinity : 520,
                                 ),
-                                onPressed: () =>
-                                    setState(() => _filter = status),
-                                child: Text(
-                                  status ?? '全部',
-                                  style: TextStyle(
-                                    fontWeight: status == _filter
-                                        ? FontWeight.w800
-                                        : FontWeight.w400,
-                                    decoration: status == _filter
-                                        ? TextDecoration.underline
-                                        : null,
-                                    decorationColor:
-                                        widget.medium.identityColor,
-                                  ),
+                                child: ArchiveSegmented<String?>(
+                                  selected: _filter,
+                                  accentColor: widget.medium.identityColor,
+                                  compact: !mobile,
+                                  onSelected: (status) =>
+                                      setState(() => _filter = status),
+                                  items: [
+                                    (value: null, label: '全部'),
+                                    for (final status in widget.statuses)
+                                      (value: status, label: status),
+                                  ],
                                 ),
                               ),
                             ),
-                          if (!mobile)
+                          ),
+                          if (!mobile) ...[
+                            const SizedBox(width: 12),
                             ArchiveViewMode(
                               asList: _asList,
                               onChanged: (v) => setState(() => _asList = v),
                             ),
+                          ],
                         ],
                       ),
+                    ],
                   ],
                 ),
               ),
@@ -185,42 +180,177 @@ class _PosterShelfState extends State<PosterShelf> {
             else if (!mobile && _asList)
               SliverPadding(
                 padding: inset,
-                sliver: SliverList.builder(
-                  itemCount: visible.length,
-                  itemBuilder: (context, index) {
-                    final entry = visible[index];
-                    final caption = widget.caption(entry.id);
-                    return Column(
-                      children: [
-                        ListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            vertical: 6,
+                sliver: SliverMainAxisGroup(
+                  slivers: [
+                    if (box.maxWidth - gutter * 2 >= 590)
+                      SliverToBoxAdapter(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
                           ),
-                          leading: CatalogThumbnail(
-                            medium: entry.medium,
-                            workId: entry.id,
+                          color: archiveTrack,
+                          child: DefaultTextStyle(
+                            style: DefaultTextStyle.of(context).style.copyWith(
+                              color: archiveMuted,
+                              fontSize: 14,
+                            ),
+                            child: const Row(
+                              children: [
+                                Expanded(flex: 5, child: Text('作品名称')),
+                                Expanded(flex: 3, child: Text('状态与信息')),
+                                Expanded(flex: 4, child: Text('备注')),
+                                SizedBox(width: 20),
+                              ],
+                            ),
                           ),
-                          title: Text(
-                            entry.title,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          subtitle: caption.isEmpty && entry.note.isEmpty
-                              ? null
-                              : Text(
-                                  [
-                                    if (caption.isNotEmpty) caption,
-                                    if (entry.note.isNotEmpty) entry.note,
-                                  ].join('\n'),
-                                  maxLines: 3,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () => widget.onEdit(context, entry),
                         ),
-                        const Divider(height: 1),
-                      ],
-                    );
-                  },
+                      ),
+                    SliverList.builder(
+                      itemCount: visible.length,
+                      itemBuilder: (context, index) {
+                        final entry = visible[index];
+                        final caption = widget.caption(entry.id);
+                        final wideTable = box.maxWidth - gutter * 2 >= 590;
+                        return Semantics(
+                          key: ValueKey(entry.id),
+                          button: true,
+                          label: '打开${entry.medium.label}，${entry.title}',
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: Builder(
+                              builder: (anchor) => InkWell(
+                                onTap: () => widget.onEdit(anchor, entry),
+                                child: ExcludeSemantics(
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 12,
+                                    ),
+                                    decoration: const BoxDecoration(
+                                      border: Border(
+                                        bottom: BorderSide(color: archiveLine),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          flex: 5,
+                                          child: Row(
+                                            children: [
+                                              CatalogThumbnail(
+                                                medium: entry.medium,
+                                                workId: entry.id,
+                                              ),
+                                              const SizedBox(width: 12),
+                                              Expanded(
+                                                child: Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                        right: 8,
+                                                      ),
+                                                  child: Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      Text(
+                                                        entry.title,
+                                                        maxLines: 2,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: const TextStyle(
+                                                          fontSize: 17,
+                                                          color: archiveInk,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                        ),
+                                                      ),
+                                                      if (!wideTable &&
+                                                          (caption.isNotEmpty ||
+                                                              entry
+                                                                  .note
+                                                                  .isNotEmpty))
+                                                        Text(
+                                                          [
+                                                            if (caption
+                                                                .isNotEmpty)
+                                                              caption,
+                                                            if (entry
+                                                                .note
+                                                                .isNotEmpty)
+                                                              entry.note,
+                                                          ].join(' · '),
+                                                          maxLines: 2,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style:
+                                                              const TextStyle(
+                                                                fontSize: 14,
+                                                                color:
+                                                                    archiveMuted,
+                                                                fontFeatures:
+                                                                    archiveTabularFigures,
+                                                              ),
+                                                        ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        if (wideTable) ...[
+                                          Expanded(
+                                            flex: 3,
+                                            child: Padding(
+                                              padding: const EdgeInsets.only(
+                                                right: 8,
+                                              ),
+                                              child: Text(
+                                                caption.isEmpty ? '—' : caption,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 14,
+                                                  color: archiveMuted,
+                                                  fontFeatures:
+                                                      archiveTabularFigures,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          Expanded(
+                                            flex: 4,
+                                            child: Text(
+                                              entry.note.isEmpty
+                                                  ? '—'
+                                                  : entry.note,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 14,
+                                                color: archiveMuted,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                        const Icon(
+                                          Icons.north_east_rounded,
+                                          color: archiveMuted,
+                                          size: 18,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                 ),
               )
             else
@@ -231,14 +361,19 @@ class _PosterShelfState extends State<PosterShelf> {
                   count: visible.length,
                   itemBuilder: (context, index) {
                     final entry = visible[index];
-                    return InkWell(
+                    return ArchiveListEntrance(
                       key: ValueKey(entry.id),
-                      onTap: () => widget.onEdit(context, entry),
-                      child: PosterTile(
-                        medium: entry.medium,
-                        workId: entry.id,
-                        title: entry.title,
-                        caption: widget.caption(entry.id),
+                      id: entry.id,
+                      seen: _seen,
+                      index: index,
+                      child: InkWell(
+                        onTap: () => widget.onEdit(context, entry),
+                        child: PosterTile(
+                          medium: entry.medium,
+                          workId: entry.id,
+                          title: entry.title,
+                          caption: widget.caption(entry.id),
+                        ),
                       ),
                     );
                   },
