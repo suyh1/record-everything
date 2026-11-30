@@ -81,7 +81,11 @@ class _PosterPickerState extends State<PosterPicker> {
     super.dispose();
   }
 
-  void _changed(String input, {bool immediate = false}) {
+  void _changed(
+    String input, {
+    bool immediate = false,
+    bool forceRefresh = false,
+  }) {
     final generation = ++_generation;
     final term = input.trim();
     _debounce?.cancel();
@@ -95,7 +99,7 @@ class _PosterPickerState extends State<PosterPicker> {
     if (term.isEmpty) return;
     void search() {
       for (final source in PosterSource.values) {
-        _load(source, term, generation);
+        _load(source, term, generation, forceRefresh: forceRefresh);
       }
     }
 
@@ -106,8 +110,14 @@ class _PosterPickerState extends State<PosterPicker> {
     }
   }
 
-  Future<void> _load(PosterSource source, String query, int generation) async {
+  Future<void> _load(
+    PosterSource source,
+    String query,
+    int generation, {
+    bool forceRefresh = false,
+  }) async {
     try {
+      if (forceRefresh) widget.lookup.invalidateSearch(source, query);
       final matches = await widget.lookup.search(source, query);
       if (mounted && generation == _generation) {
         setState(() => _matches.addAll(matches));
@@ -229,7 +239,11 @@ class _PosterPickerState extends State<PosterPicker> {
                       ),
                       if (_failed.isNotEmpty)
                         TextButton(
-                          onPressed: () => _changed(term, immediate: true),
+                          onPressed: () => _changed(
+                            term,
+                            immediate: true,
+                            forceRefresh: true,
+                          ),
                           child: const Text('重试'),
                         ),
                     ],
@@ -261,7 +275,13 @@ class _PosterPickerState extends State<PosterPicker> {
               itemBuilder: (context, index) {
                 final match = _matches[index];
                 return ListTile(
-                  key: ValueKey(match.thumb),
+                  key: ValueKey((
+                    match.source,
+                    match.tmdbId,
+                    match.doubanId,
+                    match.thumb,
+                    index,
+                  )),
                   enabled: _selecting == null,
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 2,

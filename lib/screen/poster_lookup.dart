@@ -187,6 +187,7 @@ class PosterLookup {
       Uri.https('www.themoviedb.org', path, {'language': 'zh-CN'}),
       4 * 1024 * 1024,
     ),
+    allowMalformed: true,
   );
 
   Future<int?> matchDouban(String title, String year, ScreenKind kind) async {
@@ -216,7 +217,9 @@ class PosterLookup {
 
   Future<({double? score, String season})> doubanRating(int id) async {
     final uri = Uri.https('m.douban.com', '/movie/subject/$id/');
-    final doc = html.parse(utf8.decode(await _request(uri, 2 * 1024 * 1024)));
+    final doc = html.parse(
+      utf8.decode(await _request(uri, 2 * 1024 * 1024), allowMalformed: true),
+    );
     if (doc.querySelector('meta[property="og:url"]')?.attributes['content'] !=
         uri.toString()) {
       throw const FormatException('无法识别豆瓣条目');
@@ -250,12 +253,18 @@ class PosterLookup {
       'append_to_response': ?append,
     });
     return jsonDecode(
-      utf8.decode(await _request(uri, 4 * 1024 * 1024, bearer: _token)),
+      utf8.decode(
+        await _request(uri, 4 * 1024 * 1024, bearer: _token),
+        allowMalformed: true,
+      ),
     ) as Map<String, dynamic>;
   }
 
   void configure(String value, {required bool remember}) {
     final token = value.trim();
+    if (token.isNotEmpty && !RegExp(r'^[\x21-\x7e]+$').hasMatch(token)) {
+      throw const FormatException('TMDB 令牌包含换行、空格或无效字符，请重新复制粘贴。');
+    }
     persistToken?.call(remember ? token : '');
     if (_token != token) {
       _results.removeWhere((key, _) => key.$1 == PosterSource.tmdb);
@@ -266,6 +275,11 @@ class PosterLookup {
 
   final _results = <(PosterSource, String), Future<List<PosterMatch>>>{};
   final _thumbs = <Uri, Future<Uint8List>>{};
+
+  void invalidateSearch(PosterSource source, String input) {
+    final query = input.trim();
+    if (query.isNotEmpty) _results.remove((source, query.toLowerCase()));
+  }
 
   Future<List<PosterMatch>> search(PosterSource source, String input) {
     final query = input.trim();
@@ -304,7 +318,10 @@ class PosterLookup {
         'include_adult': 'false',
       });
       return parseTmdbApi(
-        utf8.decode(await _request(uri, 512 * 1024, bearer: _token)),
+        utf8.decode(
+          await _request(uri, 512 * 1024, bearer: _token),
+          allowMalformed: true,
+        ),
       );
     }
     final uri = douban
@@ -314,7 +331,7 @@ class PosterLookup {
             'language': 'zh-CN',
           });
     final bytes = await _request(uri, 2 * 1024 * 1024);
-    final body = utf8.decode(bytes);
+    final body = utf8.decode(bytes, allowMalformed: true);
     return douban ? parseDouban(body) : await compute(parseTmdb, body);
   }
 
@@ -343,16 +360,21 @@ class PosterLookup {
 }
 
 const _userAgent =
-    'RecordEverything/0.2 (https://github.com/suyh1/record-everything)';
+    'RecordEverything/0.4 (https://github.com/suyh1/record-everything)';
+
+final HttpClient _sharedPosterClient = HttpClient()
+  ..userAgent = _userAgent
+  ..connectionTimeout = const Duration(seconds: 4)
+  ..idleTimeout = const Duration(seconds: 15);
 
 Future<Uint8List> _fetch(Uri uri, int limit, {String? bearer}) async {
-  final client = HttpClient()
-    ..userAgent = _userAgent
-    ..connectionTimeout = const Duration(seconds: 4);
   Future<Uint8List> fetch() async {
-    final request = await client.getUrl(uri);
+    final request = await _sharedPosterClient.getUrl(uri);
     request.followRedirects =
         bearer == null && uri.host == 'www.themoviedb.org';
+    if (uri.host == 'www.themoviedb.org') {
+      request.headers.set(HttpHeaders.acceptLanguageHeader, 'zh-CN,zh;q=0.9');
+    }
     if (bearer != null) {
       request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $bearer');
     }
@@ -362,6 +384,7 @@ Future<Uint8List> _fetch(Uri uri, int limit, {String? bearer}) async {
     final response = await request.close();
     if (bearer != null &&
         (response.statusCode == 401 || response.statusCode == 403)) {
+      await response.drain<void>();
       throw const TmdbAccessDenied();
     }
     // Douban's mobile subject page also serves its HTML with a desktop redirect.
@@ -376,14 +399,11 @@ Future<Uint8List> _fetch(Uri uri, int limit, {String? bearer}) async {
                 )
                 .toString();
     if (response.statusCode != 200 && !mobileSubject) {
+      await response.drain<void>();
       throw HttpException('HTTP ${response.statusCode}', uri: uri);
     }
     return readLimitedBytes(response, limit);
   }
 
-  try {
-    return await fetch().timeout(const Duration(seconds: 8));
-  } finally {
-    client.close(force: true);
-  }
+  return fetch().timeout(const Duration(seconds: 8));
 }

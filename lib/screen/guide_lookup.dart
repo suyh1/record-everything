@@ -95,11 +95,14 @@ ScreenGuide guideFromApi(Json data, ScreenKind kind) {
       '导演': crew
           .where((r) => r['job'] == 'Director')
           .map((r) => _text(r['name']))
+          .where((s) => s.isNotEmpty)
+          .toSet()
           .join('、'),
     if (movie)
       '编剧': crew
           .where((r) => {'Screenplay', 'Writer', 'Story'}.contains(r['job']))
           .map((r) => _text(r['name']))
+          .where((s) => s.isNotEmpty)
           .toSet()
           .join('、'),
     if (!movie) '主创': _names(data['created_by']),

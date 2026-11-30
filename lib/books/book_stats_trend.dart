@@ -164,8 +164,10 @@ class _ReadingTrendState extends State<ReadingTrend> {
         const SizedBox(height: 12),
         LayoutBuilder(
           builder: (context, box) {
-            void nearest(double x) =>
-                select((x / box.maxWidth * series.length).floor());
+            void nearest(double x) {
+              if (box.maxWidth <= 0 || series.isEmpty) return;
+              select((x / box.maxWidth * series.length).floor());
+            }
             return Focus(
               focusNode: graphFocus,
               onFocusChange: (_) => setState(() {}),

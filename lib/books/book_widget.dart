@@ -73,6 +73,7 @@ class ReadingHomeWidget {
         (total, part) => total + part.seconds,
       );
     }
+    final allBooks = {for (final b in library) b.id: b};
     final books = {
       for (final b in library)
         if (b.status == BookStatus.reading) b.id: b,
@@ -82,7 +83,7 @@ class ReadingHomeWidget {
         .map((r) => r.bookId)
         .firstWhere(books.containsKey, orElse: () => -1);
     final book =
-        books[timer?.bookId] ?? books[latest] ?? books.values.firstOrNull;
+        allBooks[timer?.bookId] ?? books[latest] ?? books.values.firstOrNull;
     final fraction = book == null ? null : store.progress(book.id).fraction;
     return {
       'daily': daily,

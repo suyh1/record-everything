@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../archive_style.dart';
@@ -11,8 +13,9 @@ Future<void> showNoteReview(
 }) async {
   await Navigator.push(
     context,
-    MaterialPageRoute<void>(
-      builder: (_) => _Review(store: store, bookId: bookId, quiz: quiz),
+    archiveRoute<void>(
+      context,
+      (_) => _Review(store: store, bookId: bookId, quiz: quiz),
     ),
   );
 }
@@ -39,6 +42,8 @@ class _ReviewState extends State<_Review> {
   final included = <String>{};
   final excluded = <String>{};
   final answer = TextEditingController();
+  Timer? _persistDebounce;
+  bool _persistErrorShown = false;
   var months = 0;
   var limit = 8;
   var index = 0;
@@ -53,9 +58,10 @@ class _ReviewState extends State<_Review> {
     final saved = widget.store.reviewState(widget.bookId, widget.quiz);
     if (saved == null) return;
     final data = saved.data;
+    final availableBooks = {for (final note in pool) note.bookId};
     chosenBooks.addAll(
       ((data['bookIds'] as List?) ?? const []).whereType<int>().where(
-        widget.store.titles.containsKey,
+        availableBooks.contains,
       ),
     );
     included.addAll(
@@ -87,6 +93,8 @@ class _ReviewState extends State<_Review> {
   }
 
   void persist() {
+    _persistDebounce?.cancel();
+    _persistDebounce = null;
     try {
       widget.store.saveReviewState(widget.bookId, widget.quiz, today, {
         'bookIds': chosenBooks.toList(),
@@ -100,10 +108,19 @@ class _ReviewState extends State<_Review> {
         'revealed': revealed,
         'answer': answer.text,
       });
+      _persistErrorShown = false;
     } catch (_) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('本次回顾进度未能保存。')));
+      if (mounted && !_persistErrorShown) {
+        _persistErrorShown = true;
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('本次回顾进度未能保存。')));
+      }
     }
+  }
+
+  void _schedulePersist() {
+    _persistDebounce?.cancel();
+    _persistDebounce = Timer(const Duration(milliseconds: 350), persist);
   }
 
   void change(VoidCallback update) {
@@ -113,6 +130,25 @@ class _ReviewState extends State<_Review> {
 
   @override
   void dispose() {
+    if (_persistDebounce?.isActive == true) {
+      _persistDebounce!.cancel();
+      try {
+        widget.store.saveReviewState(widget.bookId, widget.quiz, today, {
+          'bookIds': chosenBooks.toList(),
+          'include': included.toList(),
+          'exclude': excluded.toList(),
+          'months': months,
+          'limit': limit,
+          'cards': cards?.map((n) => n.id).toList(),
+          'index': index,
+          'known': known,
+          'revealed': revealed,
+          'answer': answer.text,
+        });
+      } catch (_) {
+        // Ignore persistence failure on route teardown.
+      }
+    }
     answer.dispose();
     super.dispose();
   }
@@ -377,7 +413,7 @@ class _ReviewState extends State<_Review> {
                   if (widget.quiz && !revealed) ...[
                     TextField(
                       controller: answer,
-                      onChanged: (_) => persist(),
+                      onChanged: (_) => _schedulePersist(),
                       minLines: 2,
                       maxLines: 5,
                       decoration: const InputDecoration(labelText: '我的回答（可选）'),

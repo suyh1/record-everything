@@ -83,14 +83,30 @@ class _TransferState extends State<_Transfer> {
       error = false;
       message = '';
     });
+    await Future<void>.delayed(Duration.zero);
+    if (!mounted) return;
     try {
       final result = await action();
       if (mounted) setState(() => message = result ?? '');
-    } catch (e) {
+    } on FormatException catch (e) {
       if (mounted) {
         setState(() {
           error = true;
-          message = e is FormatException ? e.message.toString() : '操作失败：$e';
+          message = e.message;
+        });
+      }
+    } on StateError catch (e) {
+      if (mounted) {
+        setState(() {
+          error = true;
+          message = e.message;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          error = true;
+          message = '操作未能完成，请检查文件格式与可用空间后重试。';
         });
       }
     } finally {
@@ -170,8 +186,15 @@ class _TransferState extends State<_Transfer> {
     );
     if (files.isEmpty || !mounted) return null;
     final file = files.first;
+    final limit = backup ? 128 * 1024 * 1024 : 32 * 1024 * 1024;
+    if ((await file.length() ?? 0) > limit) {
+      throw FormatException(backup ? '备份文件超过 128 MB 上限。' : '书单文件超过 32 MB 上限。');
+    }
     final bytes = await file.readAsBytes();
     if (!mounted) return null;
+    if (bytes.length > limit) {
+      throw FormatException(backup ? '备份文件超过 128 MB 上限。' : '书单文件超过 32 MB 上限。');
+    }
     if (backup) return restore(bytes);
     if (file.extension?.toLowerCase() == 'xlsx') {
       return importTable(BookSpreadsheet.decode(bytes));
@@ -185,7 +208,13 @@ class _TransferState extends State<_Transfer> {
     final text = data?.text?.trimLeft() ?? '';
     if (text.isEmpty) throw const FormatException('剪贴板中没有书单或备份文本。');
     if (text.startsWith(_prefix)) {
-      return restore(base64Decode(text.substring(_prefix.length).trim()));
+      final Uint8List decoded;
+      try {
+        decoded = base64Decode(text.substring(_prefix.length).trim());
+      } on FormatException {
+        throw const FormatException('剪贴板中的备份文本不完整或已损坏。');
+      }
+      return restore(decoded);
     }
     return importTable(BookSpreadsheet.parseText(text));
   }
@@ -196,6 +225,9 @@ class _TransferState extends State<_Transfer> {
       final text = backup
           ? '$_prefix${base64Encode(BookBackup.export(widget.store))}'
           : BookSpreadsheet.delimited(lists.exportRows(), '\t');
+      if (backup && text.length > 750 * 1024) {
+        throw const FormatException('完整备份含封面，体积超出剪贴板上限，请改用「保存备份文件」。');
+      }
       await Clipboard.setData(ClipboardData(text: text));
       return backup ? '完整书籍备份已复制。' : '书单已复制，可粘贴到电子表格。';
     }
@@ -259,16 +291,19 @@ class _TransferState extends State<_Transfer> {
           if (message.isNotEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  message,
-                  maxLines: 6,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: error
-                        ? Theme.of(context).colorScheme.error
-                        : archiveAccent,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 160),
+                child: SingleChildScrollView(
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      message,
+                      style: TextStyle(
+                        color: error
+                            ? Theme.of(context).colorScheme.error
+                            : archiveAccent,
+                      ),
+                    ),
                   ),
                 ),
               ),

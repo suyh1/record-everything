@@ -23,6 +23,7 @@ class ArtworkBackdrop extends StatefulWidget {
 
 class _ArtworkBackdropState extends State<ArtworkBackdrop> {
   Color _shade = Colors.black;
+  double _luminance = 0;
 
   @override
   void initState() {
@@ -37,9 +38,16 @@ class _ArtworkBackdropState extends State<ArtworkBackdrop> {
   }
 
   Future<void> _sample() async {
-    _shade = Colors.black;
     final image = widget.image;
-    if (image == null) return;
+    if (image == null) {
+      if (_shade != Colors.black || _luminance != 0) {
+        setState(() {
+          _shade = Colors.black;
+          _luminance = 0;
+        });
+      }
+      return;
+    }
     final recorder = ui.PictureRecorder();
     Canvas(recorder).drawImageRect(
       image,
@@ -59,7 +67,10 @@ class _ArtworkBackdropState extends State<ArtworkBackdrop> {
           rgb.getUint8(1),
           rgb.getUint8(2),
         );
-        setState(() => _shade = Color.lerp(Colors.black, color, .22)!);
+        setState(() {
+          _shade = Color.lerp(Colors.black, color, .20)!;
+          _luminance = color.computeLuminance();
+        });
       } finally {
         pixel.dispose();
       }
@@ -73,6 +84,7 @@ class _ArtworkBackdropState extends State<ArtworkBackdrop> {
   @override
   Widget build(BuildContext context) {
     final highContrast = MediaQuery.highContrastOf(context);
+    final boost = (_luminance * .28).clamp(0.0, .28);
     return RepaintBoundary(
       child: Stack(
         fit: StackFit.expand,
@@ -99,10 +111,18 @@ class _ArtworkBackdropState extends State<ArtworkBackdrop> {
                 end: Alignment.bottomCenter,
                 stops: const [0, .18, .42, 1],
                 colors: [
-                  _shade.withValues(alpha: highContrast ? .90 : .70),
-                  _shade.withValues(alpha: highContrast ? .76 : .34),
-                  _shade.withValues(alpha: highContrast ? .86 : .64),
-                  _shade.withValues(alpha: highContrast ? .94 : .78),
+                  _shade.withValues(
+                    alpha: highContrast ? .92 : (.74 + boost * .45).clamp(0, .92),
+                  ),
+                  _shade.withValues(
+                    alpha: highContrast ? .82 : (.48 + boost).clamp(0, .82),
+                  ),
+                  _shade.withValues(
+                    alpha: highContrast ? .90 : (.70 + boost * .55).clamp(0, .90),
+                  ),
+                  _shade.withValues(
+                    alpha: highContrast ? .96 : (.84 + boost * .35).clamp(0, .95),
+                  ),
                 ],
               ),
             ),

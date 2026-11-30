@@ -90,8 +90,9 @@ class ReadingStatistics {
         book.id: book,
     };
     if (includeCompletions) {
+      final roundsByBook = store.allRounds();
       for (final book in byId.values) {
-        for (final round in store.rounds(book.id)) {
+        for (final round in roundsByBook[book.id] ?? const <ReadingRound>[]) {
           final date = round.finishedAt;
           if (date != null) {
             final day = readingDay(date);

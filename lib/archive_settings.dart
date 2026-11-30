@@ -46,6 +46,7 @@ class _Settings extends StatefulWidget {
 class _SettingsState extends State<_Settings> {
   late final _token = TextEditingController(text: widget.lookup.token);
   late bool _remember = widget.lookup.remembered;
+  bool _obscure = true;
   String? _error;
   String? _linkMessage;
 
@@ -59,6 +60,8 @@ class _SettingsState extends State<_Settings> {
     try {
       widget.lookup.configure(_token.text, remember: _remember);
       Navigator.pop(context, true);
+    } on FormatException catch (e) {
+      setState(() => _error = e.message);
     } catch (_) {
       setState(() => _error = '设置保存失败，请重试。');
     }
@@ -104,14 +107,23 @@ class _SettingsState extends State<_Settings> {
       const SizedBox(height: 10),
       TextField(
         controller: _token,
-        obscureText: true,
+        obscureText: _obscure,
         autocorrect: false,
         enableSuggestions: false,
         keyboardType: TextInputType.visiblePassword,
         onSubmitted: (_) => _save(),
-        decoration: const InputDecoration(
+        decoration: InputDecoration(
           labelText: 'API Read Access Token',
           helperText: '留空并应用可切回公开页面',
+          suffixIcon: IconButton(
+            tooltip: _obscure ? '显示令牌' : '隐藏令牌',
+            onPressed: () => setState(() => _obscure = !_obscure),
+            icon: Icon(
+              _obscure
+                  ? Icons.visibility_outlined
+                  : Icons.visibility_off_outlined,
+            ),
+          ),
         ),
       ),
       const SizedBox(height: 8),
@@ -123,7 +135,17 @@ class _SettingsState extends State<_Settings> {
         title: const Text('在此设备记住令牌'),
         subtitle: const Text('勾选后以明文保存在本机资料库。'),
       ),
-      if (_error != null) Text(_error!),
+      if (_error != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        ),
       const Divider(height: 32),
       Image.asset('assets/art/tmdb.png', width: 96, semanticLabel: 'TMDB'),
       const SizedBox(height: 6),

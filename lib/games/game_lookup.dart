@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -124,8 +125,10 @@ class GameLookup {
           },
         },
       );
-      rows = jsonDecode(utf8.decode(bytes))['data'];
+      rows = jsonDecode(utf8.decode(bytes, allowMalformed: true))['data'];
       if (rows is! List) throw const FormatException('缺少搜索结果。');
+    } on TimeoutException {
+      rethrow;
     } catch (_) {
       final uri = Uri(
         scheme: 'https',
@@ -137,7 +140,9 @@ class GameLookup {
           'max_results': '12',
         },
       );
-      final legacy = jsonDecode(utf8.decode(await _load(uri, _jsonLimit)));
+      final legacy = jsonDecode(
+        utf8.decode(await _load(uri, _jsonLimit), allowMalformed: true),
+      );
       if (legacy is Map && legacy['results'] == 0) return [];
       rows = legacy is Map ? legacy['list'] : null;
       if (rows is! List) throw const FormatException('无法读取搜索结果。');
@@ -153,19 +158,21 @@ class GameLookup {
   }
 }
 
+final HttpClient _sharedGameClient = HttpClient()
+  ..connectionTimeout = const Duration(seconds: 4)
+  ..idleTimeout = const Duration(seconds: 15)
+  ..userAgent =
+      'suyh1/record-everything/0.4 (https://github.com/suyh1/record-everything)';
+
 Future<Uint8List> _request(
   Uri uri,
   int limit, {
   Map<String, dynamic>? body,
 }) async {
-  final client = HttpClient()
-    ..connectionTimeout = const Duration(seconds: 4)
-    ..userAgent =
-        'suyh1/record-everything/0.3 (https://github.com/suyh1/record-everything)';
   Future<Uint8List> read() async {
     final req = body == null
-        ? await client.getUrl(uri)
-        : await client.postUrl(uri);
+        ? await _sharedGameClient.getUrl(uri)
+        : await _sharedGameClient.postUrl(uri);
     req.followRedirects = false;
     if (body != null) {
       req.headers.contentType = ContentType.json;
@@ -173,14 +180,11 @@ Future<Uint8List> _request(
     }
     final res = await req.close();
     if (res.statusCode != HttpStatus.ok) {
+      await res.drain<void>();
       throw HttpException('HTTP ${res.statusCode}', uri: uri);
     }
     return readLimitedBytes(res, limit);
   }
 
-  try {
-    return await read().timeout(const Duration(seconds: 9));
-  } finally {
-    client.close(force: true);
-  }
+  return read().timeout(const Duration(seconds: 9));
 }

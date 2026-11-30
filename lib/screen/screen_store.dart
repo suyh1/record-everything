@@ -206,16 +206,42 @@ class ScreenStore {
     return workId;
   }
 
+  int _txDepth = 0;
+
   void _transaction(void Function() action) {
     final db = library.db;
-    db.execute('BEGIN IMMEDIATE');
+    final savepoint = 'screen_tx_${_txDepth++}';
+    db.execute('SAVEPOINT $savepoint');
     try {
       action();
-      db.execute('COMMIT');
+      db.execute('RELEASE $savepoint');
     } catch (_) {
-      db.execute('ROLLBACK');
+      try {
+        db.execute('ROLLBACK TO $savepoint');
+        db.execute('RELEASE $savepoint');
+      } catch (_) {
+        // SQLite may have already rolled back on fatal I/O errors.
+      }
       rethrow;
+    } finally {
+      _txDepth--;
     }
+  }
+
+  void _syncTvStatus(int id) {
+    final db = library.db;
+    final counts = db.select(
+      'SELECT (SELECT count(*) FROM screen_seen WHERE work_id=? AND season>0) seen, (SELECT coalesce(sum(total),0) FROM screen_season WHERE work_id=? AND number>0) total',
+      [id, id],
+    ).single;
+    final seen = counts['seen'] as int;
+    final total = counts['total'] as int;
+    if (seen == 0 || total <= 0) return;
+    final status = seen >= total ? WatchStatus.watched : WatchStatus.watching;
+    db.execute('UPDATE screen_detail SET status=? WHERE work_id=?', [
+      status.name,
+      id,
+    ]);
   }
 
   void _bind(int id, ScreenKind? kind, int? tmdbId) {
@@ -238,7 +264,15 @@ class ScreenStore {
               id,
             ]).firstOrNull?['body']
             as String?;
-    return body == null ? null : ScreenGuide.fromJson(jsonDecode(body));
+    if (body == null) return null;
+    try {
+      final decoded = jsonDecode(body);
+      return decoded is Map<String, dynamic>
+          ? ScreenGuide.fromJson(decoded)
+          : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   void saveDoubanRating(int id, int subjectId, double? score, String season) {
@@ -303,6 +337,7 @@ class ScreenStore {
         [id, season.number, season.count],
       );
     }
+    if (kind == ScreenKind.tv) _syncTvStatus(id);
   });
 
   List<EpisodeGuide>? episodes(int id, int season) {
@@ -312,9 +347,17 @@ class ScreenStore {
               [id, season],
             ).firstOrNull?['episodes']
             as String?;
-    return body == null
-        ? null
-        : [for (final row in jsonDecode(body)) EpisodeGuide.fromJson(row)];
+    if (body == null) return null;
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is! List) return null;
+      return [
+        for (final row in decoded.whereType<Map<String, dynamic>>())
+          EpisodeGuide.fromJson(row),
+      ];
+    } catch (_) {
+      return null;
+    }
   }
 
   List<CastMember>? cast(int id) {
@@ -323,10 +366,16 @@ class ScreenStore {
       [id],
     );
     if (rows.isEmpty) return null;
-    return [
-      for (final actor in jsonDecode(rows.single['body']))
-        CastMember.fromJson(actor),
-    ];
+    try {
+      final decoded = jsonDecode(rows.single['body'] as String);
+      if (decoded is! List) return null;
+      return [
+        for (final actor in decoded.whereType<Map<String, dynamic>>())
+          CastMember.fromJson(actor),
+      ];
+    } catch (_) {
+      return null;
+    }
   }
 
   void saveCast(int id, ScreenKind kind, int tmdbId, List<CastMember> actors) {
@@ -376,6 +425,7 @@ class ScreenStore {
         [id, season, e],
       );
     }
+    if (season > 0) _syncTvStatus(id);
   });
 
   Set<int> seenEpisodes(int id, int season) => {

@@ -21,9 +21,15 @@ class _BookOrganizerState extends State<BookOrganizer> {
     try {
       action();
       setState(() => books = widget.store.books(includeCovers: false));
-    } catch (e) {
+    } on FormatException catch (e) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('未能更新：$e')));
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    } on StateError catch (e) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('未能更新，请重试。')));
     }
   }
 
@@ -93,8 +99,9 @@ class _BookOrganizerState extends State<BookOrganizer> {
     };
     final selected = await Navigator.push<Set<int>>(
       context,
-      MaterialPageRoute(
-        builder: (_) => _Members(name: name, books: books, initial: was),
+      archiveRoute<Set<int>>(
+        context,
+        (_) => _Members(name: name, books: books, initial: was),
       ),
     );
     if (mounted && selected != null) {
@@ -130,7 +137,14 @@ class _BookOrganizerState extends State<BookOrganizer> {
                     ),
                 ],
                 onChanged: (b) {
-                  if (b != null) refresh(() => original = b);
+                  if (b != null) {
+                    refresh(() {
+                      original = b;
+                      start = 0;
+                      end = null;
+                      error = null;
+                    });
+                  }
                 },
               ),
               TextField(
@@ -139,19 +153,21 @@ class _BookOrganizerState extends State<BookOrganizer> {
               ),
               if (original.unit != BookUnit.percent) ...[
                 TextField(
+                  key: ValueKey('copy-start-${original.id}'),
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
                     labelText: '电子合订本中的起始位置',
                     hintText: '0',
                   ),
                   onChanged: (s) =>
-                      start = s.trim().isEmpty ? 0 : int.tryParse(s) ?? -1,
+                      start = s.trim().isEmpty ? 0 : int.tryParse(s.trim()) ?? -1,
                 ),
                 TextField(
+                  key: ValueKey('copy-end-${original.id}'),
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(labelText: '结束位置（选填）'),
                   onChanged: (s) =>
-                      end = s.trim().isEmpty ? null : int.tryParse(s) ?? -1,
+                      end = s.trim().isEmpty ? null : int.tryParse(s.trim()) ?? -1,
                 ),
               ],
               if (error != null)
@@ -171,8 +187,12 @@ class _BookOrganizerState extends State<BookOrganizer> {
                 try {
                   catalog.copyVolume(original, title, start: start, end: end);
                   Navigator.pop(ctx, true);
-                } catch (e) {
-                  refresh(() => error = e.toString());
+                } on FormatException catch (e) {
+                  refresh(() => error = e.message);
+                } on StateError catch (e) {
+                  refresh(() => error = e.message);
+                } catch (_) {
+                  refresh(() => error = '无法添加分册，请检查填写的内容。');
                 }
               },
               child: const Text('添加分册'),

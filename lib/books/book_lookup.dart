@@ -82,19 +82,54 @@ Future<Uint8List> readLimitedBytes(Stream<List<int>> stream, int limit) async {
   return output.takeBytes();
 }
 
+bool _isSafeRedirectTarget(Uri uri) {
+  if (uri.scheme != 'https' || uri.userInfo.isNotEmpty) return false;
+  final host = uri.host.toLowerCase();
+  if (host.isEmpty ||
+      host == 'localhost' ||
+      host.endsWith('.local') ||
+      host == '::1' ||
+      host.startsWith('127.') ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      host.startsWith('169.254.') ||
+      RegExp(r'^172\.(1[6-9]|2\d|3[0-1])\.').hasMatch(host)) {
+    return false;
+  }
+  return true;
+}
+
 Future<Uint8List> _request(Uri uri, int maxBytes) async {
   final client = HttpClient()
     ..connectionTimeout = const Duration(seconds: 5)
     ..userAgent =
-        'RecordEverything/0.1 (https://github.com/suyh1/record-everything)';
+        'RecordEverything/0.4 (https://github.com/suyh1/record-everything)';
   Future<Uint8List> fetch() async {
-    final request = await client.getUrl(uri);
-    bookCoverHeaders(uri)?.forEach(request.headers.set);
-    final response = await request.close();
-    if (response.statusCode != HttpStatus.ok) {
-      throw HttpException('书目服务返回 ${response.statusCode}', uri: uri);
+    var current = uri;
+    for (var hops = 0; hops < 4; hops++) {
+      final request = await client.getUrl(current);
+      request.followRedirects = false;
+      bookCoverHeaders(current)?.forEach(request.headers.set);
+      final response = await request.close();
+      if (response.isRedirect) {
+        await response.drain<void>();
+        final location = response.headers.value(HttpHeaders.locationHeader);
+        if (location == null || location.isEmpty) {
+          throw HttpException('书目服务返回无效跳转', uri: current);
+        }
+        final next = current.resolve(location);
+        if (!_isSafeRedirectTarget(next)) {
+          throw HttpException('书目服务跳转到不安全地址', uri: next);
+        }
+        current = next;
+        continue;
+      }
+      if (response.statusCode != HttpStatus.ok) {
+        throw HttpException('书目服务返回 ${response.statusCode}', uri: current);
+      }
+      return readLimitedBytes(response, maxBytes);
     }
-    return readLimitedBytes(response, maxBytes);
+    throw HttpException('书目服务跳转次数过多', uri: current);
   }
 
   try {
@@ -248,7 +283,7 @@ Future<int?> qidianWordCount(int id, {BookRequest? request}) async {
     Uri.https('m.qidian.com', '/book/$id/'),
     2 * 1024 * 1024,
   );
-  final info = _qidianInfo(utf8.decode(body));
+  final info = _qidianInfo(utf8.decode(body, allowMalformed: true));
   return _positiveInt(info['bookId']) == id
       ? _positiveInt(info['wordsCnt'])
       : null;
@@ -260,7 +295,7 @@ Future<List<BookMatch>> _searchCatalog(
   BookRequest request,
 ) async {
   Future<String> get(Uri uri) async =>
-      utf8.decode(await request(uri, 2 * 1024 * 1024));
+      utf8.decode(await request(uri, 2 * 1024 * 1024), allowMalformed: true);
   switch (source) {
     case BookSource.openLibrary:
       return parseBookLookup(
@@ -367,8 +402,11 @@ List<BookMatch> parseBookLookup(String query, Object? response) {
     final edition = items is List ? items.whereType<Map>().firstOrNull : null;
     final title = edition?['title'] ?? work['title'];
     if (title is! String || title.trim().isEmpty) continue;
-    final coverId = _positiveInt((edition ?? work)['cover_i']);
+    final editionCoverId = _positiveInt((edition ?? work)['cover_i']);
     final editionIsbn = _names(edition?['isbn']).where(isValidIsbn).firstOrNull;
+    final coverId =
+        editionCoverId ??
+        (editionIsbn == null ? _positiveInt(work['cover_i']) : null);
     matches.add(
       BookMatch(
         title: title,

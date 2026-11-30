@@ -120,8 +120,11 @@ class BookSpreadsheet {
       if (relationship.getAttribute('TargetMode') == 'External') {
         throw const FormatException('工作表必须保存在 Excel 文件内。');
       }
-      final uri = Uri.parse('xl/workbook.xml')
-          .resolve(relationship.getAttribute('Target')!);
+      final target = relationship.getAttribute('Target');
+      if (target == null || target.isEmpty) {
+        throw const FormatException('Excel 工作表路径缺失。');
+      }
+      final uri = Uri.parse('xl/workbook.xml').resolve(target);
       return uri.path.replaceFirst(RegExp(r'^/'), '');
     }
 
@@ -194,8 +197,13 @@ class BookSpreadsheet {
 
   static List<List<String>> parseText(String text, {String? separator}) {
     final source = text.replaceFirst(RegExp(r'^\uFEFF'), '');
-    final header = source.split(RegExp('[\n\r]')).first;
-    final delimiter = separator ?? (header.contains('\t') ? '\t' : ',');
+    final header = source
+        .split(RegExp('[\n\r]+'))
+        .map((line) => line.trim())
+        .where((line) => line.contains('\t') || line.contains(','))
+        .firstOrNull;
+    final delimiter =
+        separator ?? (header != null && header.contains('\t') ? '\t' : ',');
     final rows = <List<String>>[];
     var row = <String>[];
     var value = StringBuffer();

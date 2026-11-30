@@ -1,11 +1,14 @@
 typedef Json = Map<String, dynamic>;
 
+String _string(Object? value) => value is String ? value : '';
+int _integer(Object? value) => value is int ? value : (value is num ? value.toInt() : 0);
+
 class CastMember {
   const CastMember(this.name, this.role, this.photo);
   final String name, role, photo;
   Json toJson() => {'name': name, 'role': role, 'photo': photo};
   CastMember.fromJson(Json data)
-    : this(data['name'], data['role'], data['photo']);
+    : this(_string(data['name']), _string(data['role']), _string(data['photo']));
 }
 
 class SeasonGuide {
@@ -14,7 +17,11 @@ class SeasonGuide {
   final String name;
   Json toJson() => {'number': number, 'name': name, 'count': count};
   SeasonGuide.fromJson(Json data)
-    : this(data['number'], data['name'], data['count']);
+    : this(
+        _integer(data['number']),
+        _string(data['name']),
+        _integer(data['count']),
+      );
 }
 
 class EpisodeGuide {
@@ -38,12 +45,12 @@ class EpisodeGuide {
   };
   EpisodeGuide.fromJson(Json data)
     : this(
-        number: data['number'],
-        title: data['title'],
-        date: data['date'],
-        runtime: data['runtime'],
-        overview: data['overview'],
-        image: data['image'],
+        number: _integer(data['number']),
+        title: _string(data['title']),
+        date: _string(data['date']),
+        runtime: _string(data['runtime']),
+        overview: _string(data['overview']),
+        image: _string(data['image']),
       );
 }
 
@@ -75,12 +82,28 @@ class ScreenGuide {
   };
   ScreenGuide.fromJson(Json data)
     : this(
-        title: data['title'],
-        overview: data['overview'],
-        backdrop: data['backdrop'],
-        facts: Map<String, String>.from(data['facts']),
-        cast: [for (final row in data['cast']) CastMember.fromJson(row)],
+        title: _string(data['title']),
+        overview: _string(data['overview']),
+        backdrop: _string(data['backdrop']),
+        facts: data['facts'] is Map
+            ? {
+                for (final e in (data['facts'] as Map).entries)
+                  if (e.key is String && e.value is String)
+                    e.key as String: e.value as String,
+              }
+            : const {},
+        cast: data['cast'] is List
+            ? [
+                for (final row in (data['cast'] as List).whereType<Json>())
+                  CastMember.fromJson(row),
+              ]
+            : const [],
         fullCast: data['fullCast'] == true,
-        seasons: [for (final row in data['seasons']) SeasonGuide.fromJson(row)],
+        seasons: data['seasons'] is List
+            ? [
+                for (final row in (data['seasons'] as List).whereType<Json>())
+                  SeasonGuide.fromJson(row),
+              ]
+            : const [],
       );
 }

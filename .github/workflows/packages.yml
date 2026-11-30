@@ -17,12 +17,15 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-22.04
+    timeout-minutes: 30
     outputs:
       version: ${{ steps.version.outputs.version }}
       build_number: ${{ steps.version.outputs.build_number }}
       android_signing: ${{ steps.signing.outputs.mode }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - id: version
         shell: bash
         env:
@@ -76,6 +79,8 @@ jobs:
       VERSION: ${{ needs.check.outputs.version }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/flutter
 
       - name: Preview Windows from source
@@ -126,6 +131,7 @@ jobs:
     needs: check
     if: needs.check.outputs.android_signing == 'offline'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     # Accessing an unpublished draft requires push access. This job has no
     # checkout and does not run any code from the draft or repository.
     permissions:
@@ -199,6 +205,11 @@ jobs:
           for abi in armeabi-v7a arm64-v8a x86_64; do
             cp "build/app/outputs/flutter-apk/app-${abi}-release.apk" "dist/record-everything-${VERSION}-android-${abi}.apk"
           done
+      - name: Clean up online release signing keystore
+        if: always() && env.SIGNING_MODE == 'online'
+        run: |
+          rm -f "$RUNNER_TEMP/release.jks"
+          echo "ANDROID_KEYSTORE_PATH=" >> "$GITHUB_ENV"
       - if: env.SIGNING_MODE == 'offline'
         uses: actions/download-artifact@v8
         with:
@@ -263,6 +274,7 @@ jobs:
       needs.android.result == 'success'
     needs: [check, package, android]
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: write
     env:

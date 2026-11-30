@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -55,8 +56,9 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
     if (guide == null) _loadInitial();
   }
 
-  String _searchTitle(String title) =>
-      title.replaceFirst(RegExp(r'\s*第[一二三四五六七八九十百零\d]+季\s*$'), '').trim();
+  String _searchTitle(String title) => title
+      .replaceFirst(RegExp(r'\s*第[一二三四五六七八九十百零〇\d]+季\s*$'), '')
+      .trim();
   void _read() {
     entry = widget.store.work(entry.id) ?? entry;
     info = widget.store.catalog(id: entry.id)[entry.id] ?? const ScreenInfo();
@@ -296,16 +298,20 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
   );
 
   Future<List<CastMember>> _castDirectory() async {
-    if (guide!.fullCast) return guide!.cast;
+    final current = guide;
+    if (current == null) return const [];
+    if (current.fullCast) return current.cast;
+    final fallback = current.cast;
     final cached = widget.store.cast(entry.id);
     if (cached != null) return cached;
-    final kind = info.kind!;
-    final tmdbId = info.tmdbId!;
+    final kind = info.kind;
+    final tmdbId = info.tmdbId;
+    if (kind == null || tmdbId == null) return fallback;
     final actors = await lookup.cast(kind, tmdbId);
     if (mounted && actors.isNotEmpty) {
       widget.store.saveCast(entry.id, kind, tmdbId, actors);
     }
-    return actors.isEmpty ? guide!.cast : actors;
+    return actors.isEmpty ? fallback : actors;
   }
 
   Widget _identity() {
@@ -532,7 +538,14 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox(width: 85, child: Text(field.key)),
+                  SizedBox(
+                    width:
+                        85 *
+                        (MediaQuery.textScalerOf(context).scale(16) / 16)
+                            .clamp(1.0, 1.6),
+                    child: Text(field.key),
+                  ),
+                  const SizedBox(width: 8),
                   Expanded(child: SelectableText(field.value)),
                 ],
               ),
@@ -775,50 +788,59 @@ class _Cast extends StatelessWidget {
             showDialog<void>(
               context: context,
               builder: (c) => StatefulBuilder(
-                builder: (_, update) => AlertDialog(
-                  title: const Text('演员与角色'),
-                  content: SizedBox(
-                    width: 420,
-                    height: 480,
-                    child: FutureBuilder<List<CastMember>>(
-                      future: request,
-                      builder: (_, snapshot) {
-                        final actors = snapshot.data ?? cast;
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (snapshot.connectionState ==
-                                ConnectionState.waiting)
-                              const Text('正在载入演员名单…')
-                            else if (snapshot.hasError)
-                              TextButton(
-                                onPressed: () => update(() => request = load()),
-                                child: const Text('更多演员暂时无法载入，重试'),
-                              )
-                            else
-                              Text('共 ${actors.length} 位演员'),
-                            Expanded(
-                              child: ListView.builder(
-                                itemCount: actors.length,
-                                itemBuilder: (_, i) => ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  title: Text(actors[i].name),
-                                  subtitle: Text(actors[i].role),
+                builder: (dialogContext, update) {
+                  final maxHeight = math
+                      .min(
+                        480.0,
+                        MediaQuery.sizeOf(dialogContext).height * .62,
+                      )
+                      .clamp(160.0, 480.0);
+                  return AlertDialog(
+                    title: const Text('演员与角色'),
+                    content: SizedBox(
+                      width: 420,
+                      height: maxHeight,
+                      child: FutureBuilder<List<CastMember>>(
+                        future: request,
+                        builder: (_, snapshot) {
+                          final actors = snapshot.data ?? cast;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (snapshot.connectionState ==
+                                  ConnectionState.waiting)
+                                const Text('正在载入演员名单…')
+                              else if (snapshot.hasError)
+                                TextButton(
+                                  onPressed: () =>
+                                      update(() => request = load()),
+                                  child: const Text('更多演员暂时无法载入，重试'),
+                                )
+                              else
+                                Text('共 ${actors.length} 位演员'),
+                              Expanded(
+                                child: ListView.builder(
+                                  itemCount: actors.length,
+                                  itemBuilder: (_, i) => ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    title: Text(actors[i].name),
+                                    subtitle: Text(actors[i].role),
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
-                        );
-                      },
+                            ],
+                          );
+                        },
+                      ),
                     ),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(c),
-                      child: const Text('关闭'),
-                    ),
-                  ],
-                ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(c),
+                        child: const Text('关闭'),
+                      ),
+                    ],
+                  );
+                },
               ),
             );
           },

@@ -119,7 +119,7 @@ class _RecordFormState extends State<_RecordForm> {
     final picked = await showDatePicker(
       context: context,
       initialDate: date,
-      firstDate: DateTime(math.min(1, date.year)),
+      firstDate: DateTime(math.min(1970, date.year)),
       lastDate: date.isAfter(today) ? date : today,
     );
     if (picked != null && mounted) {
@@ -186,8 +186,10 @@ class _RecordFormState extends State<_RecordForm> {
         if (to != null && from != null && to < from) {
           throw const FormatException('结束位置不能早于起始位置。');
         }
-        final min = int.tryParse(minutes.text.isEmpty ? '0' : minutes.text);
-        final sec = int.tryParse(seconds.text.isEmpty ? '0' : seconds.text);
+        final minText = minutes.text.trim();
+        final secText = seconds.text.trim();
+        final min = int.tryParse(minText.isEmpty ? '0' : minText);
+        final sec = int.tryParse(secText.isEmpty ? '0' : secText);
         if (min == null || sec == null || min < 0 || sec < 0 || sec > 59) {
           throw const FormatException('分钟须为非负整数，秒数须为 0 至 59。');
         }

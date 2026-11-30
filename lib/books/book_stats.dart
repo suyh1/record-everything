@@ -13,9 +13,10 @@ const bookStatsRouteName = '/books/statistics';
 
 Future<void> showBookStats(BuildContext context, BookStore store) =>
     Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      archiveRoute<void>(
+        context,
+        (_) => BookStatsPage(store: store),
         settings: const RouteSettings(name: bookStatsRouteName),
-        builder: (_) => BookStatsPage(store: store),
       ),
     );
 
@@ -134,7 +135,7 @@ class _BookStatsPageState extends State<BookStatsPage> {
         annualBooks: result.annual,
       );
       setState(() {});
-    } on Exception {
+    } on Object {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('目标保存失败，请重试。')));
     }
@@ -683,7 +684,9 @@ class _BookStatsPageState extends State<BookStatsPage> {
                 children: [
                   IconButton(
                     tooltip: '上一年',
-                    onPressed: () => setState(() => goalYear--),
+                    onPressed: goalYear > 1970
+                        ? () => setState(() => goalYear--)
+                        : null,
                     icon: const Icon(Icons.chevron_left),
                   ),
                   Flexible(child: Text('$goalYear 年')),

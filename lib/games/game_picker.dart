@@ -44,7 +44,16 @@ class GamePicker extends StatefulWidget {
 
 class _GamePickerState extends State<GamePicker> {
   late final _query = TextEditingController(text: widget.initial);
+  final _thumbCache = <Uri, Future<Uint8List>>{};
   List<GameSubject> _results = [];
+
+  Future<Uint8List> _loadThumb(Uri uri) => _thumbCache.putIfAbsent(
+    uri,
+    () => widget.lookup.thumbnail(uri).onError((Object e, StackTrace s) {
+      _thumbCache.remove(uri);
+      Error.throwWithStackTrace(e, s);
+    }),
+  );
   GameSubject? _preview;
   String? _message;
   bool _busy = false;
@@ -162,7 +171,7 @@ class _GamePickerState extends State<GamePicker> {
           children: [
             _GameThumb(
               key: ValueKey(preview.thumb),
-              lookup: widget.lookup,
+              load: _loadThumb,
               uri: preview.thumb,
               width: posterPreviewSize.width,
             ),
@@ -196,7 +205,7 @@ class _GamePickerState extends State<GamePicker> {
             contentPadding: const EdgeInsets.symmetric(vertical: 4),
             leading: _GameThumb(
               key: ValueKey(match.thumb),
-              lookup: widget.lookup,
+              load: _loadThumb,
               uri: match.thumb,
               width: 37,
             ),
@@ -268,11 +277,11 @@ class _GamePickerState extends State<GamePicker> {
 class _GameThumb extends StatefulWidget {
   const _GameThumb({
     super.key,
-    required this.lookup,
+    required this.load,
     required this.uri,
     required this.width,
   });
-  final GameLookup lookup;
+  final Future<Uint8List> Function(Uri) load;
   final Uri? uri;
   final double width;
   @override
@@ -282,7 +291,7 @@ class _GameThumb extends StatefulWidget {
 class _GameThumbState extends State<_GameThumb> {
   late final Future<Uint8List>? bytes = widget.uri == null
       ? null
-      : widget.lookup.thumbnail(widget.uri!);
+      : widget.load(widget.uri!);
   @override
   Widget build(BuildContext context) => SizedBox(
     width: widget.width,

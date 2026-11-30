@@ -76,10 +76,21 @@ class BookBackup {
     return Uint8List.fromList(ZipEncoder().encode(archive));
   }
 
+  static const _maxManifestBytes = 64 * 1024 * 1024;
+  static const _maxCoverBytes = 16 * 1024 * 1024;
+  static const _maxTotalBytes = 256 * 1024 * 1024;
+
   static BookBackup read(Uint8List bytes) {
+    if (bytes.length > _maxTotalBytes) {
+      throw const FormatException('备份文件体积过大。');
+    }
     final archive = ZipDecoder().decodeBytes(bytes, verify: true);
     final manifest = archive.findFile('manifest.json');
     if (manifest == null) throw const FormatException('ZIP 中缺少本应用的书籍备份清单。');
+    if (manifest.size > _maxManifestBytes) {
+      throw const FormatException('备份清单体积过大，无法读取。');
+    }
+    var unpacked = manifest.size;
     final data = jsonDecode(utf8.decode(manifest.content));
     if (data is! Map ||
         data['format'] != 'record-everything/books' ||
@@ -109,6 +120,10 @@ class BookBackup {
       }
       final file = archive.findFile(path as String);
       if (file == null) throw const FormatException('备份的封面文件不完整。');
+      if (file.size > _maxCoverBytes ||
+          (unpacked += file.size) > _maxTotalBytes) {
+        throw const FormatException('备份中的封面体积超出安全上限。');
+      }
       detail['cover'] = file.content;
     }
     final result = BookBackup._(tables);
@@ -196,11 +211,13 @@ class BookBackup {
       for (final table in _names.skip(2)) {
         for (final row in _tables[table]!) {
           if (table == 'book_note_review_state') {
-            final scope = row['scope'] as int;
+            final scope = row['scope'];
+            final rawPayload = row['payload'];
+            if (scope is! int || rawPayload is! String) {
+              throw const FormatException('书摘回顾进度记录损坏。');
+            }
             if (scope != 0 && !ids.containsKey(scope)) continue;
-            final payload = BookNotes.decodeReviewPayload(
-              row['payload'] as String,
-            );
+            final payload = BookNotes.decodeReviewPayload(rawPayload);
             final bookIds = payload['bookIds'];
             if (bookIds is List) {
               payload['bookIds'] = [
@@ -234,7 +251,12 @@ class BookBackup {
       // Check dates, durations and structured fields consumed by the UI, in
       // addition to the relationships and CHECK constraints enforced by SQLite.
       for (final book in restored) {
+        if (book.lastPosition != null &&
+            book.lastPosition! <= book.firstPosition) {
+          throw const FormatException('书籍的起止位置范围无效。');
+        }
         store.rounds(book.id);
+        store.progress(book.id);
       }
       for (final record in store.records()) {
         record.spans;

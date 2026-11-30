@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'book_lookup.dart';
 import 'book_store.dart';
 
 const _headers = [
@@ -165,7 +166,7 @@ class BookListTransfer {
         store.saveBook(
           title: row['书名']!,
           author: row['作者'] ?? '',
-          isbn: row['ISBN'] ?? '',
+          isbn: normalizeIsbn(row['ISBN'] ?? ''),
           publisher: row['出版社'] ?? '',
           status: _status(row['阅读状态']),
           unit: _unit(row['进度单位']),
@@ -225,7 +226,8 @@ class BookListTransfer {
     final number = num.tryParse(text);
     if (number == null ||
         !number.isFinite ||
-        number != number.truncate() ||
+        number > 9007199254740991 ||
+        number != number.truncateToDouble() ||
         number < (field == '起始页' ? 0 : 1)) {
       throw FormatException('$field 的数值无效');
     }
@@ -234,12 +236,15 @@ class BookListTransfer {
 
   List<String> _tags(String? value) {
     if (value == null || value.isEmpty) return [];
-    if (value.startsWith('[')) {
-      final tags = jsonDecode(value);
-      if (tags is! List || !tags.every((v) => v is String)) {
-        throw const FormatException('标签列表无效');
+    if (value.startsWith('[') && value.endsWith(']')) {
+      try {
+        final tags = jsonDecode(value);
+        if (tags is List && tags.every((v) => v is String)) {
+          return tags.cast<String>();
+        }
+      } on FormatException {
+        // Fall through to plain tag splitting for bracketed tag labels like "[科幻]".
       }
-      return tags.cast<String>();
     }
     return value
         .split(RegExp(r'[,，;；、|]'))
@@ -254,7 +259,7 @@ class _KnownBooks {
   final isbns = <String>{};
   final titles = <String, Set<String>>{};
   bool add(String title, String author, String isbn) {
-    final code = isbn.replaceAll(RegExp(r'[\s-]'), '').toUpperCase();
+    final code = normalizeIsbn(isbn);
     final identity = jsonEncode([
       title.trim().toLowerCase(),
       author.trim().toLowerCase(),

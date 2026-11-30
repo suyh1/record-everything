@@ -13,6 +13,7 @@ typedef Entry = ({int id, Medium medium, String title, String note});
 
 class Library {
   Library(this.db) {
+    db.execute('PRAGMA foreign_keys = ON');
     db.execute('''
       CREATE TABLE IF NOT EXISTS work (
         id INTEGER PRIMARY KEY,
@@ -72,6 +73,9 @@ class Library {
         'UPDATE work SET medium = ?, title = ?, note = ? WHERE id = ?',
         [...fields, id],
       );
+      if (db.updatedRows == 0) {
+        throw StateError('作品不存在。');
+      }
     }
   }
 }

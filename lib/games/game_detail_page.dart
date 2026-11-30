@@ -60,9 +60,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
   @override
   Widget build(BuildContext context) {
     final subject = detail.subject;
-    final sourceArt = detail.localCover || detail.cover == null
-        ? subject?.cover
-        : null;
+    final sourceArt = detail.cover == null ? subject?.cover : null;
     final info = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -107,11 +105,10 @@ class _GameDetailPageState extends State<GameDetailPage> {
         ),
       ],
     );
-    final play = Column(
+    Widget playSection({required bool showDivider}) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Divider(),
-        const SizedBox(height: 6),
+        if (showDivider) ...[const Divider(), const SizedBox(height: 6)],
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -134,19 +131,21 @@ class _GameDetailPageState extends State<GameDetailPage> {
           ],
         ),
         for (final run in runs)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text('第 ${run.number} 周目'),
-            subtitle: Text(
-              [
-                if (run.status != null) run.status!.label,
-                if (run.platform.isNotEmpty) run.platform,
-                if (run.minutes != null) '${run.minutes} 分钟',
-                if (run.note.isNotEmpty) run.note,
-              ].join(' · '),
+          Builder(
+            builder: (anchor) => ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text('第 ${run.number} 周目'),
+              subtitle: Text(
+                [
+                  if (run.status != null) run.status!.label,
+                  if (run.platform.isNotEmpty) run.platform,
+                  if (run.minutes != null) '${run.minutes} 分钟',
+                  if (run.note.isNotEmpty) run.note,
+                ].join(' · '),
+              ),
+              trailing: const Icon(Icons.edit_outlined, size: 18),
+              onTap: () => _edit(anchor, run: run),
             ),
-            trailing: const Icon(Icons.edit_outlined, size: 18),
-            onTap: () => _edit(context, run: run),
           ),
       ],
     );
@@ -168,7 +167,10 @@ class _GameDetailPageState extends State<GameDetailPage> {
         ),
       ],
       content: (width) {
-        final wide = !widget.mobile && width >= 640;
+        final wide =
+            !widget.mobile &&
+            width >= 640 &&
+            MediaQuery.textScalerOf(context).scale(16) < 26;
         return [
           SliverList.list(
             children: [
@@ -178,13 +180,13 @@ class _GameDetailPageState extends State<GameDetailPage> {
                   children: [
                     Expanded(child: info),
                     const SizedBox(width: 30),
-                    Expanded(child: play),
+                    Expanded(child: playSection(showDivider: false)),
                   ],
                 )
               else ...[
                 info,
                 const SizedBox(height: 22),
-                play,
+                playSection(showDivider: true),
               ],
               if (subject != null && subject.summary.isNotEmpty) ...[
                 const SizedBox(height: 16),

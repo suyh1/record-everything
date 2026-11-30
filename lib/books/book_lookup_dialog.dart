@@ -249,9 +249,10 @@ class _LookupDialogState extends State<_LookupDialog> {
 
 Future<String?> scanBookIsbn(BuildContext context) => Navigator.of(context)
     .push<String>(
-      MaterialPageRoute(
+      archiveRoute<String>(
+        context,
+        (_) => const _Scanner(),
         fullscreenDialog: true,
-        builder: (_) => const _Scanner(),
       ),
     );
 

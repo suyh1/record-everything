@@ -104,11 +104,10 @@ class _ProgressSummary extends StatelessWidget {
               .replaceAll(' 分钟', '分'),
         ),
     ];
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: Theme.of(context).brightness == Brightness.dark
-            ? Colors.black26
-            : archiveSurface,
+        color: dark ? Colors.black.withValues(alpha: .42) : archiveSurface,
         border: Border.all(color: Theme.of(context).dividerColor),
         borderRadius: BorderRadius.circular(14),
       ),
@@ -189,7 +188,15 @@ class _ProgressSummary extends StatelessWidget {
                     child: SizedBox.square(
                       dimension: diameter,
                       child: CustomPaint(
-                        painter: _ReadingRing(data.ranges, base, length),
+                        painter: _ReadingRing(
+                          data.ranges,
+                          base,
+                          length,
+                          trackColor: dark ? Colors.white24 : archiveLine,
+                          activeColor: dark
+                              ? const Color(0xffee7a5c)
+                              : archiveAccent,
+                        ),
                         child: Padding(
                           padding: EdgeInsets.all(diameter * .16),
                           child: FittedBox(
@@ -206,7 +213,7 @@ class _ProgressSummary extends StatelessWidget {
                                 ),
                                 const SizedBox(
                                   width: 32,
-                                  child: Divider(color: archiveLine),
+                                  child: Divider(),
                                 ),
                                 Text(
                                   '${_num(total)} ${_unit(book)}',
@@ -244,7 +251,7 @@ class _ProgressSummary extends StatelessWidget {
               ),
             if (analysis.isNotEmpty) ...[
               const SizedBox(height: 14),
-              const Divider(height: 1, color: archiveLine),
+              const Divider(height: 1),
               const SizedBox(height: 12),
               _ReadingMetrics(values: analysis, columns: 3),
             ],
@@ -319,9 +326,16 @@ class _ReadingMetrics extends StatelessWidget {
 }
 
 class _ReadingRing extends CustomPainter {
-  const _ReadingRing(this.ranges, this.start, this.length);
+  const _ReadingRing(
+    this.ranges,
+    this.start,
+    this.length, {
+    required this.trackColor,
+    required this.activeColor,
+  });
   final List<({double start, double end})> ranges;
   final double start, length;
+  final Color trackColor, activeColor;
   @override
   void paint(Canvas canvas, Size size) {
     const stroke = 8.0;
@@ -329,9 +343,9 @@ class _ReadingRing extends CustomPainter {
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
-      ..color = archiveLine;
+      ..color = trackColor;
     canvas.drawOval(box, paint);
-    paint.color = archiveAccent;
+    paint.color = activeColor;
     for (final range in ranges) {
       final from = ((range.start - start) / length).clamp(0, 1);
       final to = ((range.end - start) / length).clamp(0, 1);
@@ -347,7 +361,11 @@ class _ReadingRing extends CustomPainter {
 
   @override
   bool shouldRepaint(_ReadingRing old) =>
-      old.ranges != ranges || old.start != start || old.length != length;
+      old.ranges != ranges ||
+      old.start != start ||
+      old.length != length ||
+      old.trackColor != trackColor ||
+      old.activeColor != activeColor;
 }
 
 class _TimerReadout extends StatefulWidget {

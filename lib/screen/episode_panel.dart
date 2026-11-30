@@ -32,8 +32,22 @@ class _EpisodePanelState extends State<EpisodePanel> {
   String? _error;
   bool _loading = false;
   int _generation = 0;
-  List<SeasonGuide> get seasons => widget.guide.seasons;
-  Set<int> get seen => widget.store.seenEpisodes(widget.id, _season);
+  List<SeasonGuide> get seasons {
+    final seenNumbers = <int>{};
+    return [
+      for (final s in widget.guide.seasons)
+        if (seenNumbers.add(s.number)) s,
+    ];
+  }
+
+  late ScreenInfo _info;
+  late Set<int> _seen;
+
+  void _syncProgress() {
+    _info = widget.store.catalog(id: widget.id)[widget.id] ?? const ScreenInfo();
+    _seen = widget.store.seenEpisodes(widget.id, _season);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -51,7 +65,19 @@ class _EpisodePanelState extends State<EpisodePanel> {
                 regular.firstOrNull ??
                 seasons.first)
             .number;
+    _syncProgress();
     _load(_season);
+  }
+
+  @override
+  void didUpdateWidget(EpisodePanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.guide != widget.guide || oldWidget.id != widget.id) {
+      if (!seasons.any((s) => s.number == _season) && seasons.isNotEmpty) {
+        _season = seasons.first.number;
+      }
+      _syncProgress();
+    }
   }
 
   Future<void> _load(int number, {bool refresh = false}) async {
@@ -59,6 +85,7 @@ class _EpisodePanelState extends State<EpisodePanel> {
     final cached = widget.store.episodes(widget.id, number);
     setState(() {
       _season = number;
+      _syncProgress();
       _episodes = cached;
       _loading =
           cached == null ||
@@ -71,7 +98,10 @@ class _EpisodePanelState extends State<EpisodePanel> {
       final rows = await widget.lookup.episodes(widget.tmdbId, number);
       if (!mounted || generation != _generation) return;
       widget.store.saveEpisodes(widget.id, widget.tmdbId, number, rows);
-      setState(() => _episodes = rows);
+      setState(() {
+        _episodes = rows;
+        _syncProgress();
+      });
       widget.changed();
     } catch (_) {
       if (mounted && generation == _generation) {
@@ -87,7 +117,7 @@ class _EpisodePanelState extends State<EpisodePanel> {
   bool _mark(Iterable<int> numbers, bool watched) {
     try {
       widget.store.markEpisodes(widget.id, _season, numbers, watched: watched);
-      setState(() {});
+      setState(_syncProgress);
       widget.changed();
       return true;
     } catch (_) {
@@ -123,8 +153,8 @@ class _EpisodePanelState extends State<EpisodePanel> {
 
   @override
   Widget build(BuildContext context) {
-    final info = widget.store.catalog(id: widget.id)[widget.id]!;
-    final watched = seen;
+    final info = _info;
+    final watched = _seen;
     final next = _episodes
         ?.where((e) => !watched.contains(e.number))
         .firstOrNull;

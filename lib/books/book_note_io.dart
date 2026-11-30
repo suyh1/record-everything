@@ -86,13 +86,14 @@ List<ImportedNote> _kindle(String input) {
       r'(?:location|loc\.|位置)[\s：:#]*(\d+(?:\s*[-–]\s*\d+)?)',
       caseSensitive: false,
     ).firstMatch(header);
+    final parsedPage = page == null ? null : int.tryParse(page.group(1)!);
     final title = lines.first.trim();
     result.add(
       ImportedNote(
         title,
         thought ? BookNoteKind.thought : BookNoteKind.excerpt,
         body,
-        page: page == null ? null : int.tryParse(page.group(1)!),
+        page: parsedPage != null && parsedPage > 0 ? parsedPage : null,
         chapter: loc == null ? '' : '位置 ${loc.group(1)}',
         date: _parseDate(header),
       ),
@@ -112,28 +113,38 @@ DateTime? _parseDate(String text) {
     month = int.parse(digits.group(2)!);
     day = int.parse(digits.group(3)!);
   } else {
-    final english = RegExp(
+    const names = [
+      'january',
+      'february',
+      'march',
+      'april',
+      'may',
+      'june',
+      'july',
+      'august',
+      'september',
+      'october',
+      'november',
+      'december',
+    ];
+    final mdy = RegExp(
       r'\b([a-z]+)\s+(\d{1,2}),?\s+(\d{4})\b',
       caseSensitive: false,
     ).firstMatch(text);
-    if (english != null) {
-      const names = [
-        'january',
-        'february',
-        'march',
-        'april',
-        'may',
-        'june',
-        'july',
-        'august',
-        'september',
-        'october',
-        'november',
-        'december',
-      ];
-      month = names.indexOf(english.group(1)!.toLowerCase()) + 1;
-      day = int.parse(english.group(2)!);
-      year = int.parse(english.group(3)!);
+    final dmy = mdy != null
+        ? null
+        : RegExp(
+            r'\b(\d{1,2})\s+([a-z]+),?\s+(\d{4})\b',
+            caseSensitive: false,
+          ).firstMatch(text);
+    if (mdy != null) {
+      month = names.indexOf(mdy.group(1)!.toLowerCase()) + 1;
+      day = int.parse(mdy.group(2)!);
+      year = int.parse(mdy.group(3)!);
+    } else if (dmy != null) {
+      day = int.parse(dmy.group(1)!);
+      month = names.indexOf(dmy.group(2)!.toLowerCase()) + 1;
+      year = int.parse(dmy.group(3)!);
     }
   }
   if (year == null || month == null || day == null) return null;
@@ -190,7 +201,7 @@ List<ImportedNote> _wechat(String text) {
 
   for (final line in lines) {
     final content = line.trim();
-    final markdownQuote = content.startsWith('> ');
+    final markdownQuote = content == '>' || content.startsWith('> ');
     if (!markdownQuote) previousMarkdownQuote = false;
     final name = RegExp(r'^《(.+?)》$').firstMatch(content);
     if (name != null && !collecting) {

@@ -46,6 +46,9 @@ Future<void> openLibrary() async {
     final dir = await getApplicationSupportDirectory();
     await dir.create(recursive: true);
     database = sqlite3.open('${dir.path}/library.sqlite3');
+    database.execute('PRAGMA journal_mode = WAL');
+    database.execute('PRAGMA busy_timeout = 5000');
+    database.execute('PRAGMA foreign_keys = ON');
     final library = Library(database);
     final books = BookStore(library);
     runApp(
@@ -261,6 +264,7 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
     persistToken: _screens.rememberToken,
   );
   final _covers = <int, Uint8List?>{};
+  final _staleCovers = <int>{};
   final _bookSearchFocus = FocusNode();
   int _revision = 0;
   static const _settingsMenu = MethodChannel('record_everything/settings');
@@ -353,25 +357,34 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
   }
 
   Uint8List? _cover(int id) {
-    if (_covers.containsKey(id)) return _covers[id] = _covers.remove(id);
+    if (_covers.containsKey(id) && !_staleCovers.contains(id)) {
+      return _covers[id] = _covers.remove(id);
+    }
+    final previous = _covers.remove(id);
+    _staleCovers.remove(id);
     if (_covers.length >= 40) _covers.remove(_covers.keys.first);
-    return _covers[id] = (_gameRuns.containsKey(id)
+    final fresh = _gameRuns.containsKey(id)
         ? _games.cover(id)
         : _screenDetails.containsKey(id)
         ? _screens.poster(id)
         : _books.db.select('SELECT cover FROM book_detail WHERE book_id=?', [
                 id,
               ]).firstOrNull?['cover']
-              as Uint8List?);
+              as Uint8List?;
+    return _covers[id] = listEquals(previous, fresh) ? previous : fresh;
   }
 
-  void _refresh() {
+  void _refresh([int? changedId]) {
     if (!mounted) return;
     setState(() {
       _entries = widget.library.all();
       _gameRuns = _games.catalog();
       _screenDetails = _screens.catalog();
-      _covers.clear();
+      if (changedId != null) {
+        _staleCovers.add(changedId);
+      } else {
+        _staleCovers.addAll(_covers.keys);
+      }
       _revision++;
     });
     ReadingHomeWidget.sync(_books);

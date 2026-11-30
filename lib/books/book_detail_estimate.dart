@@ -10,8 +10,9 @@ Future<String?> _showEstimate(
   if (_touch(context)) {
     return Navigator.push<String>(
       context,
-      MaterialPageRoute(
-        builder: (_) => page,
+      archiveRoute<String>(
+        context,
+        (_) => page,
         settings: RouteSettings(
           name: '/books/${book.id}/rounds/${round.number}/estimate',
         ),

@@ -15,6 +15,28 @@ const archiveSurface = Color(0xffffffff);
 const posterThumbnailSize = Size(40, 60);
 const posterPreviewSize = Size(76, 114);
 
+Route<T> archiveRoute<T>(
+  BuildContext context,
+  WidgetBuilder builder, {
+  RouteSettings? settings,
+  bool fullscreenDialog = false,
+}) {
+  if (MediaQuery.disableAnimationsOf(context)) {
+    return PageRouteBuilder<T>(
+      settings: settings,
+      fullscreenDialog: fullscreenDialog,
+      pageBuilder: (context, _, _) => builder(context),
+      transitionDuration: Duration.zero,
+      reverseTransitionDuration: Duration.zero,
+    );
+  }
+  return MaterialPageRoute<T>(
+    settings: settings,
+    fullscreenDialog: fullscreenDialog,
+    builder: builder,
+  );
+}
+
 extension MediaAppearance on Medium {
   IconData get icon => switch (this) {
     Medium.book => Icons.menu_book_rounded,

@@ -81,7 +81,10 @@ class ArtworkDetailPage extends StatelessWidget {
     required bool showCover,
     required bool loading,
   }) {
-    final immersive = background != null || medium != Medium.book;
+    final immersive =
+        background != null ||
+        (loading && (cover != null || backdrop != null)) ||
+        medium != Medium.book;
     final outer = mobile ? 16.0 : 28.0;
     final page = Stack(
       fit: StackFit.expand,
@@ -175,16 +178,37 @@ class ArtworkDetailPage extends StatelessWidget {
           displayColor: Colors.white,
         ),
         iconTheme: const IconThemeData(color: Colors.white),
-        dividerColor: Colors.white38,
+        dividerColor: Colors.white30,
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            backgroundColor: archivePaper,
+            foregroundColor: archiveInk,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(9),
+            ),
+          ),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: Colors.white,
+            side: const BorderSide(color: Colors.white54),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(9),
+            ),
+          ),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(foregroundColor: Colors.white),
+        ),
         chipTheme: ChipThemeData(
-          backgroundColor: Colors.black26,
-          selectedColor: Colors.white24,
+          backgroundColor: Colors.black.withValues(alpha: .42),
+          selectedColor: archivePaper,
           labelStyle: base.textTheme.labelLarge?.copyWith(color: Colors.white),
           secondaryLabelStyle: base.textTheme.labelLarge?.copyWith(
-            color: Colors.white,
-            fontWeight: FontWeight.w600,
+            color: archiveInk,
+            fontWeight: FontWeight.w700,
           ),
-          checkmarkColor: Colors.white,
+          checkmarkColor: archiveInk,
           side: const BorderSide(color: Colors.white54),
         ),
       ),
@@ -243,19 +267,27 @@ class _ArtworkImageState extends State<_ArtworkImage> {
   ImageStream? _stream;
   ImageInfo? _frame;
   bool _failed = false;
+  bool _resolving = false;
   late final _listener = ImageStreamListener(
     (frame, synchronous) {
-      if (synchronous) {
+      if (synchronous || _resolving) {
         _replace(frame);
-      } else {
+      } else if (mounted) {
         setState(() => _replace(frame));
+      } else {
+        frame.dispose();
       }
     },
     onError: (Object _, StackTrace? _) {
-      setState(() {
+      if (_resolving) {
         _failed = true;
         _replace(null);
-      });
+      } else if (mounted) {
+        setState(() {
+          _failed = true;
+          _replace(null);
+        });
+      }
     },
   );
 
@@ -279,10 +311,15 @@ class _ArtworkImageState extends State<_ArtworkImage> {
           ).resolve(createLocalImageConfiguration(context));
     if (next?.key == _stream?.key) return;
     _stream?.removeListener(_listener);
-    _replace(null);
+    if (next == null) _replace(null);
     _failed = false;
     _stream = next;
-    next?.addListener(_listener);
+    _resolving = true;
+    try {
+      next?.addListener(_listener);
+    } finally {
+      _resolving = false;
+    }
   }
 
   @override

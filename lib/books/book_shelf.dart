@@ -167,10 +167,15 @@ class _BookShelfState extends State<BookShelf> {
         widget.store.resumeTimer();
       }
       await detail(timer?.bookId ?? b.id);
-    } catch (e) {
+    } on StateError catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('计时未能启动：$e')));
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('计时未能启动，请重试。')));
       }
     }
   }
@@ -242,6 +247,10 @@ class _BookShelfState extends State<BookShelf> {
               onPressed: () => refresh(draft.clear),
               child: const Text('清除筛选'),
             ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消'),
+            ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
               child: const Text('应用'),
@@ -307,8 +316,9 @@ class _BookShelfState extends State<BookShelf> {
             '整理书库',
             () => open(
               () => Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => BookOrganizer(store: widget.store),
+                archiveRoute<void>(
+                  context,
+                  (_) => BookOrganizer(store: widget.store),
                 ),
               ),
             ),
@@ -369,7 +379,9 @@ class _BookShelfState extends State<BookShelf> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  '正在读 · ${inProgress.length} 本',
+                                  timer != null && inProgress.isEmpty
+                                      ? (timer.running ? '正在计时' : '计时已暂停')
+                                      : '正在读 · ${inProgress.length} 本',
                                   style: Theme.of(context)
                                       .textTheme
                                       .titleMedium,
@@ -472,13 +484,18 @@ class _BookShelfState extends State<BookShelf> {
                               IconButton(
                                 key: ValueKey(grid ? 'view-list' : 'view-grid'),
                                 tooltip: grid ? '列表视图' : '封面视图',
-                                onPressed: () => setState(() {
-                                  grid = !grid;
-                                  catalog.saveCoverView(
-                                    mobile: widget.mobile,
-                                    grid: grid,
-                                  );
-                                }),
+                                onPressed: () {
+                                  final next = !grid;
+                                  setState(() => grid = next);
+                                  try {
+                                    catalog.saveCoverView(
+                                      mobile: widget.mobile,
+                                      grid: next,
+                                    );
+                                  } catch (_) {
+                                    // Keep the toggled view for this session if saving fails.
+                                  }
+                                },
                                 icon: Icon(
                                   grid
                                       ? Icons.view_list_outlined

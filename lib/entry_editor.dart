@@ -458,8 +458,8 @@ class _EntryEditorState extends State<EntryEditor>
         ? source.left
         : source.right - size.width;
     return Rect.fromLTWH(
-      x.clamp(available.left, available.right - size.width),
-      y.clamp(available.top, available.bottom - size.height),
+      x.clamp(available.left, math.max(available.left, available.right - size.width)),
+      y.clamp(available.top, math.max(available.top, available.bottom - size.height)),
       size.width,
       size.height,
     );
@@ -712,6 +712,8 @@ class _EntryEditorState extends State<EntryEditor>
           });
         }
       }
+    } on FormatException catch (e) {
+      if (mounted) setState(() => posterError = e.message);
     } catch (_) {
       if (mounted) setState(() => posterError = '无法读取图片，请重新选择。');
     } finally {
@@ -719,13 +721,32 @@ class _EntryEditorState extends State<EntryEditor>
     }
   }
 
-  Future<bool> confirmChange(ScreenKind? newKind, int? newId) async {
-    if (tmdbId == null || (kind == newKind && tmdbId == newId)) return true;
+  Future<bool> confirmChange(
+    ScreenKind? newKind,
+    int? newId, {
+    bool leavingScreen = false,
+  }) async {
+    final hasScreenData =
+        tmdbId != null ||
+        (leavingScreen &&
+            (poster != null ||
+                doubanId != null ||
+                year.isNotEmpty ||
+                (widget.entry?.medium == Medium.screen &&
+                    watchStatus != null)));
+    if (!hasScreenData ||
+        (!leavingScreen && kind == newKind && tmdbId == newId)) {
+      return true;
+    }
     return await showDialog<bool>(
           context: context,
           builder: (dialog) => AlertDialog(
-            title: const Text('更换关联作品？'),
-            content: const Text('保存后会清除原作品的资料和分集观看记录。'),
+            title: Text(leavingScreen ? '更改影视的作品类型？' : '更换关联作品？'),
+            content: Text(
+              leavingScreen
+                  ? '保存后会清除海报、观影状态、豆瓣评分及影视资料。'
+                  : '保存后会清除原作品的资料和分集观看记录。',
+            ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(dialog, false),
@@ -733,7 +754,7 @@ class _EntryEditorState extends State<EntryEditor>
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(dialog, true),
-                child: const Text('更换'),
+                child: Text(leavingScreen ? '更改类型' : '更换'),
               ),
             ],
           ),
@@ -790,7 +811,17 @@ class _EntryEditorState extends State<EntryEditor>
             ),
           ],
         ),
-        if (posterError != null) Text(posterError!),
+        if (posterError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                posterError!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          ),
         const SizedBox(height: 12),
         Wrap(
           spacing: 16,
@@ -876,7 +907,11 @@ class _EntryEditorState extends State<EntryEditor>
                           if (change != true || !mounted) return;
                         }
                         if (medium == Medium.screen &&
-                            !await confirmChange(null, null)) {
+                            !await confirmChange(
+                              null,
+                              null,
+                              leavingScreen: true,
+                            )) {
                           return;
                         }
                         if (mounted) setState(() => medium = choice);

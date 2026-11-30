@@ -474,6 +474,16 @@ class BookStore {
       )
       .map(ReadingRound._)
       .toList();
+  Map<int, List<ReadingRound>> allRounds() {
+    final grouped = <int, List<ReadingRound>>{};
+    for (final row in db.select(
+      '$_roundQuery GROUP BY r.id ORDER BY r.book_id ASC, r.number DESC',
+    )) {
+      final round = ReadingRound._(row);
+      (grouped[round.bookId] ??= []).add(round);
+    }
+    return grouped;
+  }
   Map<int, DateTime> lastFinishedDates() => {
     for (final row in db.select(
       '''SELECT book_id, max(finished_at) AS latest
@@ -500,11 +510,19 @@ class BookStore {
       transaction(() {
         final round = rounds(id).first;
         if (status == BookStatus.finished) {
+          _noTimer(id);
           if (round.revertedFinish != null) {
-            db.execute(
-              'UPDATE book_record SET finished=1,reverted=0 WHERE round_id=? AND reverted=1',
-              [round.id],
-            );
+            if (date == null) {
+              db.execute(
+                'UPDATE book_record SET finished=1,reverted=0 WHERE round_id=? AND reverted=1',
+                [round.id],
+              );
+            } else {
+              db.execute(
+                'UPDATE book_record SET reverted=0 WHERE round_id=? AND reverted=1',
+                [round.id],
+              );
+            }
           }
           _finishAt(
             round.id,
@@ -650,7 +668,9 @@ class BookStore {
     final b = book(bookId, includeCover: false);
     final rows = records(roundId: _roundId(bookId, roundId));
     final last = b.lastPosition;
-    final length = last == null ? null : last - b.firstPosition;
+    final length = last != null && last > b.firstPosition
+        ? last - b.firstPosition
+        : null;
     double exact(double raw, double? fraction) =>
         fraction == null || length == null
         ? raw
@@ -677,9 +697,7 @@ class BookStore {
       current:
           rows.where((r) => r.end != null).firstOrNull?.end ?? b.firstPosition,
       covered: covered,
-      fraction: last == null
-          ? null
-          : (covered / (last - b.firstPosition)).clamp(0, 1),
+      fraction: length == null ? null : (covered / length).clamp(0, 1),
       seconds: rows.fold(0, (n, r) => n + r.seconds),
       count: rows.length,
       ranges: List.unmodifiable(ranges),
@@ -798,9 +816,10 @@ class BookStore {
       ]);
     }
     if (finished) {
-      db.execute('UPDATE book_round SET reverted_finish=NULL WHERE id=?', [
-        round,
-      ]);
+      db.execute(
+        'UPDATE book_round SET marked_finished=NULL,reverted_finish=NULL WHERE id=?',
+        [round],
+      );
       db.execute(
         'UPDATE book_record SET reverted=0 WHERE round_id=? AND reverted=1',
         [round],

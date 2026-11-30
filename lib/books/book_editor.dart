@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sqlite3/sqlite3.dart' show SqliteException;
@@ -31,7 +29,7 @@ Future<int?> showBookEditor(
   );
   if (mobile) {
     return Navigator.of(context).push<int>(
-      MaterialPageRoute(fullscreenDialog: true, builder: (_) => form),
+      archiveRoute<int>(context, (_) => form, fullscreenDialog: true),
     );
   }
   return showDialog<int>(
@@ -463,7 +461,8 @@ class _BookEditorState extends State<_BookEditor> {
                           icon: const Icon(Icons.search),
                           label: const Text('查找书目'),
                         ),
-                        if (Platform.isAndroid)
+                        if (Theme.of(context).platform ==
+                            TargetPlatform.android)
                           OutlinedButton.icon(
                             onPressed: _loadingCover ? null : _scan,
                             icon: const Icon(Icons.qr_code_scanner),

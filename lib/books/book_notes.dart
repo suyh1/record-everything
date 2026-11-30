@@ -16,15 +16,16 @@ Future<void> showBookNotes(
   BookNoteKind? initialKind,
 }) async {
   await Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      settings: RouteSettings(
-        name: bookId == null ? 'books/notes' : 'books/$bookId/notes',
-      ),
-      builder: (_) => _NotesPage(
+    archiveRoute<void>(
+      context,
+      (_) => _NotesPage(
         books: store,
         notes: BookNotes(store.db),
         bookId: bookId,
         initialKind: initialKind,
+      ),
+      settings: RouteSettings(
+        name: bookId == null ? 'books/notes' : 'books/$bookId/notes',
       ),
     ),
   );

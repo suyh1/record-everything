@@ -13,6 +13,7 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
@@ -41,10 +42,14 @@ class BookOverlayBridge(private val activity: Activity) {
         channel.setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
-                    "state" -> result.success(mapOf(
-                        "allowed" to Settings.canDrawOverlays(activity),
-                        "bookId" to ReadingWindow.bookId,
-                    ))
+                    "state" -> {
+                        val allowed = Settings.canDrawOverlays(activity)
+                        if (!allowed && ReadingWindow.bookId != null) ReadingWindow.close()
+                        result.success(mapOf(
+                            "allowed" to allowed,
+                            "bookId" to ReadingWindow.bookId,
+                        ))
+                    }
                     "permission" -> {
                         activity.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                             Uri.parse("package:" + activity.packageName)))
@@ -76,6 +81,9 @@ class BookOverlayBridge(private val activity: Activity) {
         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() ?: return
         // Relaunching an existing activity must not create the same draft twice.
         intent.removeExtra(Intent.EXTRA_TEXT)
+        if (!Settings.canDrawOverlays(activity) && ReadingWindow.bookId != null) {
+            ReadingWindow.close()
+        }
         if (text.isNotBlank()) ReadingWindow.enqueue("share", ReadingWindow.bookId, text)
     }
 }
@@ -112,7 +120,8 @@ private object ReadingWindow {
         close()
         val app = activity.applicationContext
         val context = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            app.createDisplayContext(activity.windowManager.defaultDisplay)
+            val display = activity.display ?: activity.windowManager.defaultDisplay
+            app.createDisplayContext(display)
                 .createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
         } else {
             app
@@ -136,7 +145,7 @@ private object ReadingWindow {
             textSize = 15f
             maxWidth = dp(200)
             minWidth = dp(96)
-            minHeight = dp(44)
+            minHeight = dp(48)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.rgb(32, 33, 36))
@@ -185,10 +194,36 @@ private object ReadingWindow {
             y = dp(96)
         }
         fun moveIntoBounds(x: Int, y: Int) {
-            val metrics = context.resources.displayMetrics
-            params.x = x.coerceIn(0, (metrics.widthPixels - panel.width).coerceAtLeast(0))
-            params.y = y.coerceIn(0, (metrics.heightPixels - panel.height).coerceAtLeast(0))
-            if (panel.isAttachedToWindow) wm.updateViewLayout(panel, params)
+            val minX: Int
+            val minY: Int
+            val maxX: Int
+            val maxY: Int
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val windowMetrics = wm.currentWindowMetrics
+                val insets = windowMetrics.windowInsets.getInsetsIgnoringVisibility(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+                )
+                val bounds = windowMetrics.bounds
+                minX = insets.left
+                minY = insets.top
+                maxX = (bounds.width() - insets.right - panel.width).coerceAtLeast(minX)
+                maxY = (bounds.height() - insets.bottom - panel.height).coerceAtLeast(minY)
+            } else {
+                val metrics = context.resources.displayMetrics
+                minX = 0
+                minY = 0
+                maxX = (metrics.widthPixels - panel.width).coerceAtLeast(0)
+                maxY = (metrics.heightPixels - panel.height).coerceAtLeast(0)
+            }
+            params.x = x.coerceIn(minX, maxX)
+            params.y = y.coerceIn(minY, maxY)
+            if (panel.isAttachedToWindow) {
+                try {
+                    wm.updateViewLayout(panel, params)
+                } catch (_: IllegalArgumentException) {
+                    close()
+                }
+            }
         }
         panel.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
             if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {

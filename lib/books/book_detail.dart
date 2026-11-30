@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sqlite3/sqlite3.dart' show SqliteException;
@@ -27,9 +27,10 @@ Future<void> showBookDetail(
   int bookId, {
   bool checkIn = false,
 }) => Navigator.of(context).push<void>(
-  MaterialPageRoute(
+  archiveRoute<void>(
+    context,
+    (_) => _BookDetail(store: store, bookId: bookId, checkIn: checkIn),
     settings: RouteSettings(name: '/books/$bookId'),
-    builder: (_) => _BookDetail(store: store, bookId: bookId, checkIn: checkIn),
   ),
 );
 
@@ -116,13 +117,31 @@ class _BookDetailState extends State<_BookDetail> {
   int get id => widget.bookId;
   int? selectedRound;
   bool deleted = false;
+  Uint8List? _cover;
+  bool _coverLoaded = false;
+
+  void _syncCover() {
+    try {
+      final latest = store.book(id).cover;
+      if (!_coverLoaded || !listEquals(_cover, latest)) {
+        _cover = latest;
+        _coverLoaded = true;
+      }
+    } on StateError {
+      _cover = null;
+      _coverLoaded = true;
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    _syncCover();
     if (widget.checkIn) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) record(store.book(id), store.rounds(id).first);
+        if (mounted) {
+          record(store.book(id, includeCover: false), store.rounds(id).first);
+        }
       });
     }
   }
@@ -174,6 +193,7 @@ class _BookDetailState extends State<_BookDetail> {
 
   Future<void> editMetadata() async {
     await showBookEditor(context, store, bookId: id);
+    _syncCover();
     refresh();
   }
 
@@ -238,13 +258,14 @@ class _BookDetailState extends State<_BookDetail> {
     ModalRoute.isCurrentOf(context);
     final Book book;
     try {
-      book = store.book(id);
+      book = store.book(id, includeCover: false);
     } on StateError {
       return Scaffold(
         appBar: AppBar(title: const Text('书籍详情')),
         body: const Center(child: Text('这本书已从馆藏移除。')),
       );
     }
+    if (!_coverLoaded) _syncCover();
     final rounds = store.rounds(id);
     final current = rounds.first;
     final round =
@@ -320,7 +341,7 @@ class _BookDetailState extends State<_BookDetail> {
         const SizedBox(height: 20),
         buildActions(book, round, current, timer),
         const SizedBox(height: 28),
-        const Divider(height: 1, color: archiveLine),
+        const Divider(height: 1),
         const SizedBox(height: 18),
         Text(
           '阅读历程',
@@ -357,7 +378,7 @@ class _BookDetailState extends State<_BookDetail> {
             else ...[
               profile,
               const SizedBox(height: 18),
-              const Divider(height: 1, color: archiveLine),
+              const Divider(height: 1),
               const SizedBox(height: 18),
               section,
             ],
@@ -369,11 +390,13 @@ class _BookDetailState extends State<_BookDetail> {
           ),
           sliver: SliverList.builder(
             itemCount: events.length,
-            itemBuilder: (_, i) {
+            itemBuilder: (itemContext, i) {
               final event = events[i], item = event.item;
               final firstDay =
                   i == 0 ||
                   !DateUtils.isSameDay(event.date, events[i - 1].date);
+              final dark = Theme.of(itemContext).brightness == Brightness.dark;
+              final lineColor = Theme.of(itemContext).dividerColor;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -390,12 +413,12 @@ class _BookDetailState extends State<_BookDetail> {
                     ),
                   Stack(
                     children: [
-                      const Positioned(
+                      Positioned(
                         left: 6,
                         top: 0,
                         bottom: 0,
                         width: 1,
-                        child: ColoredBox(color: archiveLine),
+                        child: ColoredBox(color: lineColor),
                       ),
                       Positioned(
                         left: 3,
@@ -404,8 +427,10 @@ class _BookDetailState extends State<_BookDetail> {
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: item?.finished == true
-                                ? archiveAccent
-                                : archiveMuted,
+                                ? (dark
+                                      ? const Color(0xffee7a5c)
+                                      : archiveAccent)
+                                : (dark ? Colors.white60 : archiveMuted),
                           ),
                           child: const SizedBox.square(dimension: 7),
                         ),
@@ -439,7 +464,7 @@ class _BookDetailState extends State<_BookDetail> {
       medium: Medium.book,
       title: book.title,
       pageTitle: '书籍详情',
-      cover: book.cover,
+      cover: _cover,
       mobile: mobile,
       content: content,
       scrollKey: PageStorageKey('book-reading-$id'),
@@ -540,7 +565,7 @@ class _BookDetailState extends State<_BookDetail> {
           final day = await showDatePicker(
             context: context,
             initialDate: before,
-            firstDate: DateTime(math.min(1, before.year)),
+            firstDate: DateTime(math.min(1970, before.year)),
             lastDate: before.isAfter(today) ? before : today,
           );
           if (day != null && mounted) {
@@ -810,7 +835,7 @@ class _RecordRow extends StatelessWidget {
             ],
           ),
         ),
-        const Divider(height: 1, color: archiveLine),
+        const Divider(height: 1),
       ],
     );
   }

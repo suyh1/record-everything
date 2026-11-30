@@ -77,8 +77,10 @@ class ReadingWidgetProvider : AppWidgetProvider() {
             val wide = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250) >= 240
             views.setTextViewText(R.id.widget_today, if (seconds in 1..59) "$seconds 秒" else "${seconds / 60} 分钟")
             views.setTextViewText(R.id.widget_month, "本月已读 ${monthCount} 天" + if (wide && goal > 0) "   ·   每日目标 ${goal} 分钟" else "")
-            val title = if (data.isNull("title")) null else data.getString("title")
-            val percent = if (data.isNull("percent")) "" else "   ${data.getInt("percent")}%"
+            val rawTitle = if (data.isNull("title")) "" else data.optString("title", "")
+            val title = rawTitle.ifEmpty { null }
+            val rawPercent = if (data.isNull("percent")) -1 else data.optInt("percent", -1)
+            val percent = if (rawPercent in 0..100) "   ${rawPercent}%" else ""
             views.setTextViewText(R.id.widget_book, if (title == null) "打开阅读书架  ›" else "在读   ${title}${percent}")
             views.setViewVisibility(R.id.widget_book, if (compact) View.GONE else View.VISIBLE)
             val showWeek = wide && options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 130) >= 150

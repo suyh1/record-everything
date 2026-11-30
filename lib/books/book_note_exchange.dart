@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../archive_style.dart';
 import 'book_note_documents.dart';
 import 'book_note_io.dart';
 import 'book_note_store.dart';
@@ -19,8 +20,9 @@ Future<NoteImportResult?> showNoteImport(
   BookStore? books,
 }) => Navigator.push<NoteImportResult>(
   context,
-  MaterialPageRoute(
-    builder: (_) => _ImportPage(store: store, bookId: bookId, books: books),
+  archiveRoute<NoteImportResult>(
+    context,
+    (_) => _ImportPage(store: store, bookId: bookId, books: books),
   ),
 );
 
@@ -58,7 +60,18 @@ class _ImportState extends State<_ImportPage> {
         allowedExtensions: ['txt', 'md'],
       );
       if (files.isEmpty || !mounted) return;
-      final str = decodeNoteFile(await files.first.readAsBytes());
+      final picked = files.first;
+      const limit = 16 * 1024 * 1024;
+      if ((await picked.length() ?? 0) > limit) {
+        if (mounted) setState(() => error = '笔记文件超过 16 MB 上限。');
+        return;
+      }
+      final bytes = await picked.readAsBytes();
+      if (bytes.length > limit) {
+        if (mounted) setState(() => error = '笔记文件超过 16 MB 上限。');
+        return;
+      }
+      final str = decodeNoteFile(bytes);
       if (!mounted) return;
       setState(() {
         input.text = str;
@@ -123,9 +136,12 @@ class _ImportState extends State<_ImportPage> {
     late NoteImportResult result;
     widget.store.db.execute('SAVEPOINT import_note_books');
     try {
+      final created = <String, int>{};
       for (final source in newBooks) {
-        destinations[source] = books!.saveBook(
-          title: names[source]!.trim(),
+        final normalized = names[source]!.trim();
+        final key = normalized.toLowerCase();
+        destinations[source] = created[key] ??= books!.saveBook(
+          title: normalized,
           status: BookStatus.idle,
         );
       }
