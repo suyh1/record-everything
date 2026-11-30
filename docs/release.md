@@ -46,15 +46,21 @@ Linux 启动器在有可读 GPU 设备时启用 OpenGL，在无 GPU 的远程桌
 | `ANDROID_STORE_PASSWORD` | keystore 口令 |
 | `ANDROID_KEY_PASSWORD` | 密钥条目口令 |
 
-**Windows 所有者首次配置或恢复 secrets**。把所有者保管的 `record-everything-release.p12` 和 `keystore-password.txt` 放在同一个仓库外目录。下面以当前用户的“下载”目录为例。首次使用可在 PowerShell 运行 `winget install --id GitHub.cli --exact` 安装 GitHub CLI，重新打开 PowerShell 后运行 `gh auth login`，登录有权管理 `suyh1/record-everything` 仓库 Actions secrets 的账户。
+#### Windows 首次配置
 
-在项目源码根目录执行以下命令。脚本读取“下载”目录中的 PKCS12 文件，使用别名 `record-everything-release`，从单行口令文件取得仓库配置所需的两项相同口令。脚本校验发行证书指纹后，向目标仓库写入上表四项 secrets。命令行无需输入密钥口令。
+把所有者保管的 `record-everything-release.p12` 和 `keystore-password.txt` 放在同一仓库外目录，下面以当前用户的“下载”目录为例。在 PowerShell 运行 `winget install --id GitHub.cli --exact` 安装 GitHub CLI。重新打开 PowerShell，运行 `gh auth login` 登录 GitHub.com。账户需要能管理 `suyh1/record-everything` 的 Actions secrets，并能向该仓库的默认分支提交文件删除。
+
+首次运行时，在包含 `packaging/set-android-secrets.ps1` 的源码根目录执行以下命令。脚本使用 PKCS12 别名 `record-everything-release`，从单行口令文件读取两项相同的签名口令。
 
 ```powershell
 .\packaging\set-android-secrets.ps1 -SigningDirectory "$env:USERPROFILE\Downloads"
 ```
 
-只核验取回的备份，可在同一命令末尾加上 `-VerifyOnly`。在项目源码根目录运行时会使用仓库中的公开指纹，可完全离线验证。若 GitHub 拒绝写入，确认 `gh auth status` 显示的账户和仓库权限，修复授权后重新运行写入命令。全部写入后可重跑正式标签工作流。[Windows 配置脚本](../packaging/set-android-secrets.ps1)
+如果只想先核验证书，在命令末尾加上 `-VerifyOnly` 即可。在项目源码根目录运行时，该模式只读取本机签名文件和公开指纹。
+
+正式执行时，脚本校验发行证书指纹和 GitHub 访问权限，生成本机备份并从磁盘重新读回、解密，逐项比对四个值后才开始写入 GitHub。四项均写入后，脚本在默认分支创建一个删除 `packaging/set-android-secrets.ps1` 的提交。收到 GitHub 的确认后，它会删除本次运行的本地脚本。以后需要查阅脚本时，可在 GitHub 提交历史中打开删除提交的父提交，再按上述路径查阅。
+
+若写入 secrets 失败，可以修复权限后用同一脚本重新运行。如果默认分支保护阻止了删除提交，可先查看仓库中的四个 secret 名称，再处理该分支权限。运行中的脚本与远端文件版本不同时，脚本会停止以保留远端新版本。在这些失败情况下，本地脚本保留。
 
 ### 所有者离线签名
 
@@ -81,8 +87,19 @@ done
 
 ### 备份与恢复 Android 发行密钥
 
-仓库保存公开证书的 SHA-256 指纹 `.github/android-release-cert.sha256`。发行 keystore、密钥别名及两项口令由所有者在仓库外备份，口令可保存在所有者的密码管理器中。既有 Actions secrets 用于自动签名，恢复依赖所有者持有的原始资料。
+默认备份根目录为 `$env:USERPROFILE\.record-everything-signing-backups`。要指定其他位置，可在首次配置命令后加 `-BackupRoot 'D:\Private\AndroidSigningBackups'`，选择仓库和原签名目录之外的专用目录。每次生成的备份有两部分，同一个标识由 UTC 时间和随机值组成。
 
-换机或恢复发布时，先从受控备份恢复 keystore 和口令。在签名机运行 `keytool -list -v -keystore "$ANDROID_KEYSTORE_PATH" -alias "$ANDROID_KEY_ALIAS"`，按提示输入口令，核对证书 SHA-256 的十六进制数字与仓库记录一致。再对一个 main 试包签名，并用 `apksigner verify --print-certs` 验证签名和证书。通过后即可继续离线发布，或由所有者将同一组资料重新配置到四项 Actions secrets。仅凭公开指纹或已发布 APK 无法重建私钥。原私钥及其备份都遗失时，原发行身份的覆盖更新将中断。
+| 相对备份根目录的位置 | 用途 |
+| --- | --- |
+| `archives/<标识>/android-signing-backup.zip` | 含原始加密 PKCS12、用 CMS 和 AES-256 加密的四项配置、公开证书指纹及独立恢复脚本 `restore-android-signing.ps1` |
+| `recovery-keys/<标识>.key` | 含原 PKCS12 口令，恢复时与同一标识的 ZIP 配套使用 |
+
+备份验证完成后，终端会显示这两个文件的路径。把 ZIP 和匹配的 `.key` 分别复制到由所有者控制的不同存储位置。换机后两者齐备即可离线恢复。将 ZIP 解压到私有目录，在解压目录打开 PowerShell 5.1 或更高版本，执行下例。将两个示例路径分别换成配对的恢复密钥和一个尚不存在的输出目录，恢复出的明文文件会写入该目录。
+
+```powershell
+.\restore-android-signing.ps1 -RecoveryKeyPath 'E:\Keys\backup.key' -OutputDirectory 'D:\Private\restored-signing'
+```
+
+恢复脚本会输出 `ANDROID_KEYSTORE_BASE64.txt`、`ANDROID_KEY_ALIAS.txt`、`ANDROID_STORE_PASSWORD.txt`、`ANDROID_KEY_PASSWORD.txt`，可用于重新配置同名 GitHub secrets。它还会还原用于签名的 `record-everything-release.p12` 与 `keystore-password.txt`。核对原发行身份时，运行 `keytool -list -v -keystore record-everything-release.p12 -alias record-everything-release`，按提示输入还原的口令，对照仓库的 `.github/android-release-cert.sha256` 核验证书 SHA-256。请将含私钥和明文口令的恢复目录放在仓库外并由所有者保管。
 
 构建和签名参考见 [Flutter Windows 分发](https://docs.flutter.dev/deployment/windows)、[Android 签名](https://docs.flutter.dev/deployment/android) 和 [GitHub Actions artifacts](https://docs.github.com/en/actions/tutorials/store-and-share-data)。
