@@ -1,6 +1,6 @@
 # 安装包与本地预览
 
-安装包由 GitHub Actions 构建和验证。交付时提供 Actions 或 GitHub Release 链接，由用户自行下载。日常本地预览使用根目录的 `preview.cmd` 从源码运行。
+日常开发完成后提交并推送代码，到此结束。只有用户明确要求打包时，才手动运行 GitHub Actions 构建和验证安装包，并提供该次运行链接。只有用户明确要求发布时，才创建发行标签并发布 GitHub Release。日常本地预览使用根目录的 `preview.cmd` 从源码运行。
 
 # 界面设计约定
 

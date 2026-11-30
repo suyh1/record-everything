@@ -4,10 +4,10 @@ set -euo pipefail
 # Resolve annotated and lightweight tags to the commit actually checked out.
 commit=$(git rev-parse HEAD)
 test "$(git rev-parse "${GITHUB_SHA}^{commit}")" = "$commit"
-run_id=$(gh run list --workflow packages.yml --branch main --event push --commit "$commit" \
+run_id=$(gh run list --workflow packages.yml --branch main --event workflow_dispatch --commit "$commit" \
   --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
 if [[ ! "$run_id" =~ ^[0-9]+$ ]]; then
-  echo "::error::No successful main push of packages.yml for $commit."
+  echo "::error::No successful manual run of packages.yml on main for $commit."
   exit 1
 fi
 
@@ -15,7 +15,7 @@ fi
 # exact commit. In particular, a fork or another workflow cannot supply inputs.
 gh api "repos/$GH_REPO/actions/runs/$run_id" | jq -e --arg repo "$GH_REPO" --arg commit "$commit" '
   .repository.full_name == $repo and .head_repository.full_name == $repo and
-  .path == ".github/workflows/packages.yml" and .event == "push" and
+  .path == ".github/workflows/packages.yml" and .event == "workflow_dispatch" and
   .head_branch == "main" and .head_sha == $commit and
   .status == "completed" and .conclusion == "success"
 ' >/dev/null
