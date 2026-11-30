@@ -74,7 +74,7 @@ class _BookShelfState extends State<BookShelf> {
   @override
   void initState() {
     super.initState();
-    grid = catalog.coverView(mobile: widget.mobile) ?? !widget.mobile;
+    grid = catalog.coverView(mobile: widget.mobile) ?? true;
     read();
   }
 
@@ -281,13 +281,16 @@ class _BookShelfState extends State<BookShelf> {
             ? 18.0
             : (box.maxWidth > 820 ? 40.0 : 22.0);
         final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-        final minTileWidth = widget.mobile ? 148.0 : 230.0;
-        final columns = grid
-            ? ((box.maxWidth - 2 * margin + 12) /
-                      (minTileWidth * scale.clamp(1.0, 2.0)))
-                  .floor()
-                  .clamp(1, 4)
-            : 1;
+        Widget bookTile(BuildContext context, int index) {
+          final book = results[index];
+          return _BookTile(
+            book: book,
+            progress: progressFor(book),
+            onOpen: () => detail(book.id),
+            tiled: grid,
+          );
+        }
+
         final actions = [
           (
             Icons.bar_chart_rounded,
@@ -545,38 +548,16 @@ class _BookShelfState extends State<BookShelf> {
                 ),
                 SliverPadding(
                   padding: EdgeInsets.symmetric(horizontal: margin),
-                  sliver: SliverList.builder(
-                    itemCount: (results.length / columns).ceil(),
-                    itemBuilder: (_, row) {
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            for (var col = 0; col < columns; col++) ...[
-                              if (col > 0) const SizedBox(width: 12),
-                              Expanded(
-                                child: row * columns + col >= results.length
-                                    ? const SizedBox()
-                                    : Builder(
-                                        builder: (_) {
-                                          final b =
-                                              results[row * columns + col];
-                                          return _BookTile(
-                                            book: b,
-                                            progress: progressFor(b),
-                                            onOpen: () => detail(b.id),
-                                            tiled: columns > 1,
-                                          );
-                                        },
-                                      ),
-                              ),
-                            ],
-                          ],
+                  sliver: grid
+                      ? SliverPosterWall(
+                          mobile: widget.mobile,
+                          count: results.length,
+                          itemBuilder: bookTile,
+                        )
+                      : SliverList.builder(
+                          itemCount: results.length,
+                          itemBuilder: bookTile,
                         ),
-                      );
-                    },
-                  ),
                 ),
                 SliverToBoxAdapter(
                   child: SizedBox(
@@ -636,7 +617,10 @@ class _ReadingCard extends StatelessWidget {
       padding: EdgeInsets.all(wide ? 24 : 18),
       child: Row(
         children: [
-          CatalogThumbnail(medium: Medium.book, workId: book.id),
+          SizedBox(
+            width: wide ? 90 : 74,
+            child: PortraitPoster(medium: Medium.book, workId: book.id),
+          ),
           const SizedBox(width: 16),
           Expanded(
             child: Column(
@@ -826,7 +810,7 @@ class _Welcome extends StatelessWidget {
     ),
     child: Row(
       children: [
-        const CatalogThumbnail(medium: Medium.book),
+        const SizedBox(width: 82, child: PortraitPoster(medium: Medium.book)),
         const SizedBox(width: 16),
         Expanded(
           child: Column(
@@ -906,28 +890,27 @@ class _BookTile extends StatelessWidget {
           ),
       ],
     );
-    return Material(
-      color: tiled ? archiveSurface : Colors.transparent,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(tiled ? 9 : 0),
-        side: BorderSide(color: tiled ? archiveLine : Colors.transparent),
-      ),
-      child: InkWell(
-        onTap: onOpen,
-        child: Padding(
-          padding: tiled
-              ? const EdgeInsets.all(10)
-              : const EdgeInsets.symmetric(vertical: 10),
-          child: Row(
-            children: [
-              CatalogThumbnail(medium: Medium.book, workId: book.id),
-              const SizedBox(width: 10),
-              Expanded(child: details),
-            ],
-          ),
-        ),
-      ),
+    return InkWell(
+      onTap: onOpen,
+      child: tiled
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PortraitPoster(medium: Medium.book, workId: book.id),
+                const SizedBox(height: 8),
+                details,
+              ],
+            )
+          : Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Row(
+                children: [
+                  CatalogThumbnail(medium: Medium.book, workId: book.id),
+                  const SizedBox(width: 10),
+                  Expanded(child: details),
+                ],
+              ),
+            ),
     );
   }
 }

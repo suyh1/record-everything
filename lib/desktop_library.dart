@@ -129,10 +129,6 @@ class _DesktopLibraryState extends State<DesktopLibrary> {
         : 16.0;
     final width = (box.maxWidth - gutter * 2).clamp(1.0, 1320.0);
     final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
-    const gap = 20.0;
-    final columns = ((width + gap) / (198 * textScale.clamp(1.0, 2.0) + gap))
-        .floor()
-        .clamp(1, width >= 1100 ? 4 : 3);
     final emptyCategories = category == null ? Medium.values : [category];
     return Center(
       child: ConstrainedBox(
@@ -167,12 +163,11 @@ class _DesktopLibraryState extends State<DesktopLibrary> {
                       wide: width >= 590 * textScale,
                       onEdit: (context, entry) => widget.onEdit(context, entry),
                     )
-                  : _CoverGrid(
+                  : SliverPosterWall(
                       count: entries.isEmpty
                           ? emptyCategories.length
                           : entries.length,
-                      columns: columns,
-                      gap: gap,
+                      mobile: false,
                       itemBuilder: (context, index) {
                         if (entries.isEmpty) {
                           final medium = emptyCategories[index];
@@ -578,43 +573,6 @@ class _CatalogIntro extends StatelessWidget {
   }
 }
 
-class _CoverGrid extends StatelessWidget {
-  const _CoverGrid({
-    required this.count,
-    required this.columns,
-    required this.gap,
-    required this.itemBuilder,
-  });
-  final int count;
-  final int columns;
-  final double gap;
-  final IndexedWidgetBuilder itemBuilder;
-
-  @override
-  Widget build(BuildContext context) {
-    // Lazy rows let enlarged text and wrapped titles determine their own height.
-    return SliverList.builder(
-      itemCount: (count / columns).ceil(),
-      itemBuilder: (context, row) => Padding(
-        padding: const EdgeInsets.only(bottom: 28),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (var col = 0; col < columns; col++) ...[
-              if (col != 0) SizedBox(width: gap),
-              Expanded(
-                child: row * columns + col < count
-                    ? itemBuilder(context, row * columns + col)
-                    : const SizedBox.shrink(),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _Cover extends StatefulWidget {
   const _Cover({
     super.key,
@@ -640,7 +598,7 @@ class _CoverState extends State<_Cover> {
     final active = _hovered || _focused;
     final reduced = MediaQuery.disableAnimationsOf(context);
     final title = entry?.title ?? '添加${widget.medium.label}';
-    final action = entry == null ? title : '编辑${entry.medium.label}，$title';
+    final action = entry == null ? title : '打开${entry.medium.label}，$title';
     return Semantics(
       button: true,
       label: action,
@@ -689,7 +647,7 @@ class _CoverState extends State<_Cover> {
                       ),
                     );
                   },
-                  child: CatalogCoverRow(
+                  child: PosterTile(
                     medium: widget.medium,
                     workId: entry?.id,
                     title: title,

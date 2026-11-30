@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
 import 'archive_style.dart';
@@ -51,13 +49,6 @@ class _PosterShelfState extends State<PosterShelf> {
             : box.maxWidth < 840
             ? 28.0
             : 48.0;
-        final width = math.max(1.0, box.maxWidth - gutter * 2);
-        final scale = MediaQuery.textScalerOf(context);
-        final columns = ((width + 20) / (scale.scale(180) + 20)).floor().clamp(
-          1,
-          7,
-        );
-        final rowHeight = CatalogCoverRow.heightOf(context) + 8;
         final inset = EdgeInsets.symmetric(horizontal: gutter);
         return CustomScrollView(
           slivers: [
@@ -158,7 +149,10 @@ class _PosterShelfState extends State<PosterShelf> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (entries.isEmpty) ...[
-                        CatalogThumbnail(medium: widget.medium),
+                        SizedBox(
+                          width: mobile ? 140 : 168,
+                          child: PortraitPoster(medium: widget.medium),
+                        ),
                         const SizedBox(height: 16),
                       ],
                       Text(
@@ -188,16 +182,7 @@ class _PosterShelfState extends State<PosterShelf> {
                   ),
                 ),
               )
-            else if (mobile)
-              SliverToBoxAdapter(
-                child: _PosterPages(
-                  key: ValueKey(_filter),
-                  entries: visible,
-                  caption: widget.caption,
-                  onEdit: widget.onEdit,
-                ),
-              )
-            else if (_asList)
+            else if (!mobile && _asList)
               SliverPadding(
                 padding: inset,
                 sliver: SliverList.builder(
@@ -241,20 +226,15 @@ class _PosterShelfState extends State<PosterShelf> {
             else
               SliverPadding(
                 padding: inset,
-                sliver: SliverGrid.builder(
-                  itemCount: visible.length,
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: columns,
-                    crossAxisSpacing: 20,
-                    mainAxisSpacing: 15,
-                    mainAxisExtent: rowHeight,
-                  ),
+                sliver: SliverPosterWall(
+                  mobile: mobile,
+                  count: visible.length,
                   itemBuilder: (context, index) {
                     final entry = visible[index];
                     return InkWell(
                       key: ValueKey(entry.id),
                       onTap: () => widget.onEdit(context, entry),
-                      child: CatalogCoverRow(
+                      child: PosterTile(
                         medium: entry.medium,
                         workId: entry.id,
                         title: entry.title,
@@ -274,117 +254,6 @@ class _PosterShelfState extends State<PosterShelf> {
           ],
         );
       },
-    );
-  }
-}
-
-class _PosterPages extends StatefulWidget {
-  const _PosterPages({
-    super.key,
-    required this.entries,
-    required this.caption,
-    required this.onEdit,
-  });
-  final List<Entry> entries;
-  final String Function(int id) caption;
-  final void Function(BuildContext anchor, Entry entry) onEdit;
-  @override
-  State<_PosterPages> createState() => _PosterPagesState();
-}
-
-class _PosterPagesState extends State<_PosterPages> {
-  final _pages = PageController(viewportFraction: .86, keepPage: false);
-  int _page = 0;
-  @override
-  void dispose() {
-    _pages.dispose();
-    super.dispose();
-  }
-
-  void _go(int index) {
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _pages.jumpToPage(index);
-    } else {
-      _pages.animateToPage(
-        index,
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOut,
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final index = _page.clamp(0, widget.entries.length - 1);
-    final entry = widget.entries[index];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 18),
-          child: SizedBox(
-            height: CatalogCoverRow.heightOf(context) + 8,
-            child: PageView.builder(
-              controller: _pages,
-              itemCount: widget.entries.length,
-              allowImplicitScrolling: true,
-              padEnds: false,
-              onPageChanged: (value) => setState(() => _page = value),
-              itemBuilder: (context, i) {
-                final item = widget.entries[i];
-                return Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: InkWell(
-                    onTap: () => widget.onEdit(context, item),
-                    child: CatalogCoverRow(
-                      medium: item.medium,
-                      workId: item.id,
-                      title: item.title,
-                      caption: widget.caption(item.id),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(22, 12, 22, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (widget.entries.length > 1)
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '${index + 1} / ${widget.entries.length}',
-                        style: const TextStyle(color: archiveMuted),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: entry.medium == Medium.game ? '上一款' : '上一部',
-                      onPressed: index == 0 ? null : () => _go(index - 1),
-                      icon: const Icon(Icons.chevron_left),
-                    ),
-                    IconButton(
-                      tooltip: entry.medium == Medium.game ? '下一款' : '下一部',
-                      onPressed: index + 1 == widget.entries.length
-                          ? null
-                          : () => _go(index + 1),
-                      icon: const Icon(Icons.chevron_right),
-                    ),
-                  ],
-                ),
-              if (entry.note.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(entry.note),
-                ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }

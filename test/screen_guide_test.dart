@@ -230,11 +230,12 @@ void main() {
   );
 
   test('public movie, cast credits and season pages preserve source numbers and roles', () {
-    const header = '''<header id="original_header"><div class="title"><h2><a>海边</a></h2></div>
+    const header = '''<meta property="og:image" content="https://image.tmdb.org/t/p/original/coast.jpg"><header id="original_header"><div class="title"><h2><a>海边</a></h2></div>
       <span class="runtime">1h 42m</span><div class="overview">海岸的故事。</div>
       <ol class="people"><li class="profile"><a>许导</a><p class="character">Director</p></li></ol></header>
       <div id="cast_scroller"><li class="card"><p><a>周演员</a></p><p class="character">小田</p></li></div>''';
     final movie = guideFromPages([header]);
+    expect(movie.backdrop, 'https://image.tmdb.org/t/p/w1280/coast.jpg');
     expect(movie.facts['导演'], '许导');
     expect(movie.facts['片长'], '102 分钟');
     expect(movie.cast.single.role, '小田');

@@ -69,15 +69,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('filter-book')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('封面视图'));
+    await tester.tap(find.byTooltip('列表视图'));
     await tester.pumpAndSettle();
-    expect(catalog.coverView(mobile: true), isTrue);
+    expect(catalog.coverView(mobile: true), isFalse);
     expect(catalog.coverView(mobile: false), isNull);
     await tester.tap(find.byKey(const ValueKey('filter-screen')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('filter-book')));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('列表视图'), findsOneWidget);
+    expect(find.byTooltip('封面视图'), findsOneWidget);
     expect(find.text('山水之间'), findsOneWidget);
     expect(tester.takeException(), isNull);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));

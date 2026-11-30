@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../archive_style.dart';
+import '../artwork_detail_page.dart';
 import '../entry_editor.dart';
 import '../library.dart';
 import 'episode_panel.dart';
@@ -321,15 +322,6 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          entry.title,
-          style: TextStyle(
-            fontSize: widget.mobile ? 30 : 36,
-            height: 1.16,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.9,
-          ),
-        ),
         if (facts['原名'] != null && facts['原名'] != entry.title)
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -399,26 +391,6 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
           const Text('我的观影笔记', style: TextStyle(fontWeight: FontWeight.w700)),
           Text(entry.note),
         ],
-      ],
-    );
-  }
-
-  Widget _artwork() {
-    final backdrop = guide?.backdrop ?? '';
-    return Wrap(
-      spacing: 12,
-      runSpacing: 8,
-      children: [
-        PosterPreview(medium: Medium.screen, bytes: poster),
-        if (backdrop.isNotEmpty)
-          Image.network(
-            backdrop,
-            width: posterPreviewSize.height,
-            height: posterPreviewSize.width,
-            fit: BoxFit.cover,
-            semanticLabel: '影视剧照',
-            errorBuilder: (_, _, _) => const SizedBox.shrink(),
-          ),
       ],
     );
   }
@@ -596,15 +568,20 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        info.kind == ScreenKind.tv
-            ? '剧集详情'
-            : info.kind == ScreenKind.movie
-            ? '电影详情'
-            : '影视详情',
-      ),
+  Widget build(BuildContext context) {
+    final backdrop = guide?.backdrop ?? '';
+    return ArtworkDetailPage(
+      medium: Medium.screen,
+      title: entry.title,
+      cover: poster,
+      mobile: widget.mobile,
+      maxWidth: 1280,
+      backdrop: backdrop.isEmpty ? null : NetworkImage(backdrop),
+      pageTitle: info.kind == ScreenKind.tv
+          ? '剧集详情'
+          : info.kind == ScreenKind.movie
+          ? '电影详情'
+          : '影视详情',
       actions: [
         Builder(
           builder: (anchor) => IconButton(
@@ -614,64 +591,34 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
           ),
         ),
       ],
-    ),
-    body: SafeArea(
-      top: false,
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final wide =
-              !widget.mobile &&
-              box.maxWidth >= 820 &&
-              MediaQuery.textScalerOf(context).scale(16) < 26;
-          if (wide) {
-            return Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1280),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      width: box.maxWidth >= 1080 ? 320 : 250,
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(26, 12, 20, 32),
-                        children: [
-                          _artwork(),
-                          const SizedBox(height: 18),
-                          _identity(),
-                        ],
-                      ),
-                    ),
-                    const VerticalDivider(width: 1),
-                    Expanded(
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(26, 12, 32, 40),
-                        children: [_content()],
-                      ),
-                    ),
-                  ],
-                ),
+      content: (width) {
+        final wide =
+            !widget.mobile &&
+            width >= 760 &&
+            MediaQuery.textScalerOf(context).scale(16) < 26;
+        return [
+          if (wide)
+            SliverToBoxAdapter(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: width >= 1000 ? 310 : 240,
+                    child: _identity(),
+                  ),
+                  const SizedBox(width: 28),
+                  Expanded(child: _content()),
+                ],
               ),
-            );
-          }
-          return ListView(
-            padding: EdgeInsets.fromLTRB(
-              widget.mobile ? 16 : 24,
-              8,
-              widget.mobile ? 16 : 24,
-              32,
+            )
+          else
+            SliverList.list(
+              children: [_identity(), const SizedBox(height: 22), _content()],
             ),
-            children: [
-              _artwork(),
-              const SizedBox(height: 14),
-              _identity(),
-              const SizedBox(height: 22),
-              _content(),
-            ],
-          );
-        },
-      ),
-    ),
-  );
+        ];
+      },
+    );
+  }
 }
 
 class _SectionHeading extends StatelessWidget {

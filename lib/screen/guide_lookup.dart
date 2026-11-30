@@ -119,7 +119,7 @@ ScreenGuide guideFromApi(Json data, ScreenKind kind) {
     title: title,
     overview: _text(data['overview']),
     fullCast: credits['cast'] is List,
-    backdrop: _image(data['backdrop_path'] as String?, 'w780'),
+    backdrop: _image(data['backdrop_path'] as String?, 'w1280'),
     facts: facts,
     cast: [
       for (final row in _rows(credits['cast']))
@@ -245,9 +245,7 @@ ScreenGuide guideFromPages(List<String> pages) {
     title: title,
     overview: _select(header, '.overview'),
     facts: facts,
-    backdrop: images.length > 1
-        ? _image(images[1].attributes['content'], 'w780')
-        : '',
+    backdrop: _image(images.lastOrNull?.attributes['content'], 'w1280'),
     cast: [
       for (final row in doc.querySelectorAll('#cast_scroller li.card'))
         if (_select(row, 'p a').isNotEmpty)

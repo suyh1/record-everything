@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sqlite3/sqlite3.dart' show SqliteException;
 
 import '../archive_style.dart';
+import '../artwork_detail_page.dart';
 import '../library.dart';
 import 'book_editor.dart';
 import 'book_notes.dart';
@@ -339,182 +340,153 @@ class _BookDetailState extends State<_BookDetail> {
           ),
       ],
     );
-    final profile = _Profile(book: book, mobile: mobile, onNotes: notes);
-    Widget list({required bool includeProfile, required EdgeInsets padding}) =>
-        CustomScrollView(
-          key: PageStorageKey('book-reading-$id'),
-          slivers: [
-            SliverPadding(
-              padding: padding,
-              sliver: SliverList.list(
+    final profile = _Profile(book: book, onNotes: notes);
+    List<Widget> content(double width) {
+      final profileWidth = !mobile && width >= 740
+          ? math.min(300.0, width * .32)
+          : 0.0;
+      return [
+        SliverList.list(
+          children: [
+            if (profileWidth > 0)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (includeProfile) ...[
-                    profile,
-                    const SizedBox(height: 24),
-                    const Divider(height: 1, color: archiveLine),
-                    const SizedBox(height: 20),
-                  ],
-                  section,
+                  SizedBox(width: profileWidth, child: profile),
+                  const SizedBox(width: 28),
+                  Expanded(child: section),
                 ],
-              ),
-            ),
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(padding.left, 0, padding.right, 24),
-              sliver: SliverList.builder(
-                itemCount: events.length,
-                itemBuilder: (_, i) {
-                  final event = events[i], item = event.item;
-                  final firstDay =
-                      i == 0 ||
-                      !DateUtils.isSameDay(event.date, events[i - 1].date);
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (firstDay)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(0, 16, 0, 4),
-                          child: Text(
-                            _date(event.date),
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      Stack(
-                        children: [
-                          const Positioned(
-                            left: 6,
-                            top: 0,
-                            bottom: 0,
-                            width: 1,
-                            child: ColoredBox(color: archiveLine),
-                          ),
-                          Positioned(
-                            left: 3,
-                            top: 21,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: item?.finished == true
-                                    ? archiveAccent
-                                    : archiveMuted,
-                              ),
-                              child: const SizedBox.square(dimension: 7),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.only(left: 20),
-                            child: item == null
-                                ? ListTile(
-                                    contentPadding: EdgeInsets.zero,
-                                    title: Text(event.label),
-                                    subtitle: Text(_time(event.date)),
-                                  )
-                                : _RecordRow(
-                                    book: book,
-                                    item: item,
-                                    edit: () =>
-                                        record(book, round, existing: item),
-                                    delete: () => deleteRecord(item),
-                                  ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ),
-          ],
-        );
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('书籍详情'),
-        backgroundColor: archivePaper,
-        actions: [
-          IconButton(
-            tooltip: '编辑书籍',
-            onPressed: editMetadata,
-            icon: const Icon(Icons.edit_outlined),
-          ),
-          PopupMenuButton<String>(
-            tooltip: '书籍选项',
-            onSelected: (action) async {
-              final notesStore = BookNotes(store.db);
-              switch (action) {
-                case 'estimate':
-                  await estimate(book, round);
-                case 'import':
-                  await showNoteImport(
-                    context,
-                    notesStore,
-                    bookId: id,
-                    books: store,
-                  );
-                  refresh();
-                case 'export':
-                  await showNoteExport(
-                    context,
-                    notesStore,
-                    notesStore.list(bookId: id),
-                    bookId: id,
-                  );
-                case 'delete':
-                  await deleteBook(book);
-              }
-            },
-            itemBuilder: (_) => [
-              const PopupMenuItem(value: 'estimate', child: Text('自动补全进度')),
-              const PopupMenuItem(value: 'import', child: Text('导入书摘')),
-              const PopupMenuItem(value: 'export', child: Text('导出笔记')),
-              const PopupMenuDivider(),
-              const PopupMenuItem(value: 'delete', child: Text('删除书籍')),
+              )
+            else ...[
+              profile,
+              const SizedBox(height: 18),
+              const Divider(height: 1, color: archiveLine),
+              const SizedBox(height: 18),
+              section,
             ],
+          ],
+        ),
+        SliverPadding(
+          padding: EdgeInsets.only(
+            left: profileWidth > 0 ? profileWidth + 28 : 0,
           ),
-        ],
-      ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1120),
-            child: LayoutBuilder(
-              builder: (context, box) {
-                if (!mobile && box.maxWidth >= 780) {
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SizedBox(
-                        width: math.min(340, box.maxWidth * .34),
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(28, 24, 24, 32),
-                          child: profile,
+          sliver: SliverList.builder(
+            itemCount: events.length,
+            itemBuilder: (_, i) {
+              final event = events[i], item = event.item;
+              final firstDay =
+                  i == 0 ||
+                  !DateUtils.isSameDay(event.date, events[i - 1].date);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (firstDay)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(0, 16, 0, 4),
+                      child: Text(
+                        _date(event.date),
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const VerticalDivider(width: 1, color: archiveLine),
-                      Expanded(
-                        child: list(
-                          includeProfile: false,
-                          padding: const EdgeInsets.fromLTRB(32, 24, 28, 0),
+                    ),
+                  Stack(
+                    children: [
+                      const Positioned(
+                        left: 6,
+                        top: 0,
+                        bottom: 0,
+                        width: 1,
+                        child: ColoredBox(color: archiveLine),
+                      ),
+                      Positioned(
+                        left: 3,
+                        top: 21,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: item?.finished == true
+                                ? archiveAccent
+                                : archiveMuted,
+                          ),
+                          child: const SizedBox.square(dimension: 7),
                         ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 20),
+                        child: item == null
+                            ? ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(event.label),
+                                subtitle: Text(_time(event.date)),
+                              )
+                            : _RecordRow(
+                                book: book,
+                                item: item,
+                                edit: () => record(book, round, existing: item),
+                                delete: () => deleteRecord(item),
+                              ),
                       ),
                     ],
-                  );
-                }
-                return list(
-                  includeProfile: true,
-                  padding: EdgeInsets.fromLTRB(
-                    mobile ? 20 : 32,
-                    16,
-                    mobile ? 20 : 32,
-                    0,
                   ),
-                );
-              },
-            ),
+                ],
+              );
+            },
           ),
         ),
-      ),
+      ];
+    }
+
+    return ArtworkDetailPage(
+      medium: Medium.book,
+      title: book.title,
+      pageTitle: '书籍详情',
+      cover: book.cover,
+      mobile: mobile,
+      content: content,
+      scrollKey: PageStorageKey('book-reading-$id'),
+      actions: [
+        IconButton(
+          tooltip: '编辑书籍',
+          onPressed: editMetadata,
+          icon: const Icon(Icons.edit_outlined),
+        ),
+        PopupMenuButton<String>(
+          tooltip: '书籍选项',
+          onSelected: (action) async {
+            final notesStore = BookNotes(store.db);
+            switch (action) {
+              case 'estimate':
+                await estimate(book, round);
+              case 'import':
+                await showNoteImport(
+                  context,
+                  notesStore,
+                  bookId: id,
+                  books: store,
+                );
+                refresh();
+              case 'export':
+                await showNoteExport(
+                  context,
+                  notesStore,
+                  notesStore.list(bookId: id),
+                  bookId: id,
+                );
+              case 'delete':
+                await deleteBook(book);
+            }
+          },
+          itemBuilder: (_) => [
+            const PopupMenuItem(value: 'estimate', child: Text('自动补全进度')),
+            const PopupMenuItem(value: 'import', child: Text('导入书摘')),
+            const PopupMenuItem(value: 'export', child: Text('导出笔记')),
+            const PopupMenuDivider(),
+            const PopupMenuItem(value: 'delete', child: Text('删除书籍')),
+          ],
+        ),
+      ],
     );
   }
 
@@ -711,17 +683,11 @@ class _BookDetailState extends State<_BookDetail> {
 }
 
 class _Profile extends StatelessWidget {
-  const _Profile({
-    required this.book,
-    required this.mobile,
-    required this.onNotes,
-  });
+  const _Profile({required this.book, required this.onNotes});
   final Book book;
-  final bool mobile;
   final ValueChanged<BookNoteKind> onNotes;
   @override
   Widget build(BuildContext context) {
-    final art = PosterPreview(medium: Medium.book, bytes: book.cover);
     final title = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -734,14 +700,6 @@ class _Profile extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 6),
-        Text(
-          book.title,
-          style: TextStyle(
-            fontSize: mobile ? 28 : 35,
-            height: 1.22,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
         if (book.author.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -765,20 +723,7 @@ class _Profile extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (mobile)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              art,
-              const SizedBox(width: 16),
-              Expanded(child: title),
-            ],
-          )
-        else ...[
-          Align(alignment: Alignment.centerLeft, child: art),
-          const SizedBox(height: 16),
-          title,
-        ],
+        title,
         if (metadata.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 14),

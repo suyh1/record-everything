@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
@@ -147,7 +146,7 @@ class _Masthead extends StatelessWidget {
   );
 }
 
-class _Collection extends StatefulWidget {
+class _Collection extends StatelessWidget {
   const _Collection({
     super.key,
     required this.entries,
@@ -165,75 +164,14 @@ class _Collection extends StatefulWidget {
   final Set<int> seen;
 
   @override
-  State<_Collection> createState() => _CollectionState();
-}
-
-class _CollectionState extends State<_Collection> {
-  static const _shelfLimit = 5;
-  final _pages = PageController(viewportFraction: .86, keepPage: false);
-  int _index = 0;
-
-  @override
-  void didUpdateWidget(_Collection oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.entries.isEmpty || widget.entries.isEmpty) {
-      if (oldWidget.entries.isEmpty != widget.entries.isEmpty) _goTo(0);
-      return;
-    }
-    final oldActive =
-        oldWidget.entries[_index.clamp(0, oldWidget.entries.length - 1)].id;
-    final position = widget.entries.indexWhere(
-      (entry) => entry.id == oldActive,
-    );
-    if (position != _index) {
-      _goTo(position >= 0 && position < _shelfLimit ? position : 0);
-    }
-  }
-
-  void _goTo(int index) {
-    _index = index;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _pages.hasClients) _pages.jumpToPage(index);
-    });
-  }
-
-  @override
-  void dispose() {
-    _pages.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final entries = widget.entries;
     final empty = entries.isEmpty;
-    final filter = widget.filter;
-    final categories = filter == null ? Medium.values : [filter];
-    final count = empty
-        ? categories.length
-        : math.min(entries.length, _shelfLimit);
-    final active = _index.clamp(0, count - 1);
-    final selected = empty ? null : entries[active];
-    final title = filter == null ? '我的馆藏' : '${filter.label}馆藏';
-
-    Widget card(int index) {
-      final entry = empty ? null : entries[index];
-      final medium = entry?.medium ?? categories[index];
-      return _Cover(
-        key: ValueKey(
-          entry == null ? 'add-${medium.name}' : 'open-work-${entry.id}',
-        ),
-        medium: medium,
-        entry: entry,
-        onEdit: widget.onEdit,
-      );
-    }
-
+    final categories = filter == null ? Medium.values : [filter!];
     return CustomScrollView(
       key: PageStorageKey('mobile-${filter?.name ?? 'all'}'),
       slivers: [
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(20, 23, 20, 18),
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
           sliver: SliverToBoxAdapter(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -241,301 +179,88 @@ class _CollectionState extends State<_Collection> {
                 Text(
                   '${entries.length} 部作品',
                   style: const TextStyle(
+                    color: archiveAccent,
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: archiveAccent,
                   ),
                 ),
-                const SizedBox(height: 3),
                 Semantics(
                   header: true,
                   child: Text(
-                    title,
+                    filter == null ? '我的馆藏' : '${filter!.label}馆藏',
                     style: const TextStyle(
                       fontSize: 40,
+                      height: 1.23,
                       fontWeight: FontWeight.w700,
                       letterSpacing: -1.6,
-                      height: 1.23,
-                      color: archiveInk,
                     ),
                   ),
                 ),
+                const SizedBox(height: 14),
+                const Divider(height: 1, color: archiveInk),
+                if (empty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 12),
+                    child: Text('收藏第一部作品'),
+                  ),
               ],
             ),
           ),
         ),
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-          sliver: SliverToBoxAdapter(
-            child: _SectionTitle(
-              text: empty
-                  ? (filter == null ? '收藏第一部作品' : '添加${filter.label}作品')
-                  : '最近入库',
-              position: active + 1,
-              count: count,
-            ),
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: Builder(
-            builder: (context) {
-              final height = CatalogCoverRow.heightOf(context) + 12;
-              if (count == 1) {
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: SizedBox(height: height, child: card(0)),
-                );
-              }
-              final reduced = MediaQuery.disableAnimationsOf(context);
-              return Padding(
-                padding: const EdgeInsets.only(left: 16),
-                child: SizedBox(
-                  height: height,
-                  child: PageView.builder(
-                    key: const ValueKey('catalog-shelf'),
-                    controller: _pages,
-                    padEnds: false,
-                    allowImplicitScrolling: true,
-                    itemCount: count,
-                    onPageChanged: (index) => setState(() => _index = index),
-                    itemBuilder: (context, index) => AnimatedBuilder(
-                      animation: _pages,
-                      child: Padding(
-                        padding: const EdgeInsets.only(left: 4, right: 6),
-                        child: card(index),
-                      ),
-                      builder: (context, child) {
-                        final page =
-                            _pages.hasClients &&
-                                _pages.position.hasContentDimensions
-                            ? _pages.page ?? active.toDouble()
-                            : active.toDouble();
-                        final distance = reduced
-                            ? 0.0
-                            : (index - page).clamp(-1.0, 1.0);
-                        return Transform(
-                          alignment: distance >= 0
-                              ? Alignment.centerLeft
-                              : Alignment.centerRight,
-                          transform: Matrix4.identity()
-                            ..setEntry(3, 2, .0013)
-                            ..rotateY(-distance * .18)
-                            ..scaleByDouble(1, 1 - .045 * distance.abs(), 1, 1),
-                          child: child,
-                        );
-                      },
-                    ),
-                  ),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          sliver: SliverPosterWall(
+            mobile: true,
+            count: empty ? categories.length : entries.length,
+            itemBuilder: (context, index) {
+              final entry = empty ? null : entries[index];
+              final medium = entry?.medium ?? categories[index];
+              final tile = InkWell(
+                key: ValueKey(
+                  entry == null
+                      ? 'add-${medium.name}'
+                      : 'open-work-${entry.id}',
+                ),
+                onTap: () => onEdit(context, entry, medium),
+                child: PosterTile(
+                  medium: medium,
+                  workId: entry?.id,
+                  title: entry?.title ?? '添加${medium.label}',
+                  caption: entry == null
+                      ? ''
+                      : [
+                          medium.label,
+                          if (entry.note.isNotEmpty) entry.note,
+                        ].join(' · '),
                 ),
               );
+              return entry == null
+                  ? tile
+                  : ArchiveListEntrance(
+                      key: ValueKey(entry.id),
+                      id: entry.id,
+                      index: index,
+                      seen: seen,
+                      child: tile,
+                    );
             },
           ),
         ),
-        if (selected == null || selected.note.isNotEmpty)
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 11, 20, 0),
-            sliver: SliverToBoxAdapter(
-              child: Text(
-                selected == null
-                    ? (count > 1 ? '左右滑动，轻点封面添加书籍、影视或游戏。' : '轻点封面添加作品。')
-                    : selected.note,
-                maxLines: empty ? null : 3,
-                overflow: empty ? null : TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: archiveMuted,
-                  fontSize: 15,
-                  height: 1.5,
-                ),
-              ),
-            ),
-          ),
-        if (widget.canShowAll)
+        if (canShowAll)
           SliverToBoxAdapter(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                child: TextButton(
-                  onPressed: widget.onShowAll,
-                  child: const Text('查看全部作品'),
-                ),
-              ),
+            child: TextButton(
+              onPressed: onShowAll,
+              child: const Text('查看全部作品'),
             ),
           ),
-        if (entries.length > 1) ...[
-          const SliverPadding(
-            padding: EdgeInsets.fromLTRB(20, 24, 20, 8),
-            sliver: SliverToBoxAdapter(child: _SectionTitle(text: '其他馆藏')),
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            sliver: SliverList.builder(
-              itemCount: entries.length - 1,
-              itemBuilder: (context, index) {
-                final entry = entries[index >= active ? index + 1 : index];
-                return ArchiveListEntrance(
-                  key: ValueKey(entry.id),
-                  id: entry.id,
-                  index: index,
-                  seen: widget.seen,
-                  child: _CatalogLine(entry: entry, onEdit: widget.onEdit),
-                );
-              },
-            ),
-          ),
-        ],
         SliverToBoxAdapter(
-          child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 24),
+          child: SizedBox(
+            height: MediaQuery.viewPaddingOf(context).bottom + 96,
+          ),
         ),
       ],
     );
   }
-}
-
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.text, this.position = 1, this.count = 1});
-  final String text;
-  final int position;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(
-        child: Semantics(
-          header: true,
-          child: Text(
-            text,
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-              height: 1.3,
-              letterSpacing: -.45,
-              color: archiveInk,
-            ),
-          ),
-        ),
-      ),
-      if (count > 1)
-        Semantics(
-          label: '第 $position 张，共 $count 张',
-          excludeSemantics: true,
-          child: Text(
-            '$position / $count',
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: archiveMuted,
-            ),
-          ),
-        ),
-    ],
-  );
-}
-
-class _Cover extends StatelessWidget {
-  const _Cover({
-    super.key,
-    required this.medium,
-    required this.entry,
-    required this.onEdit,
-  });
-  final Medium medium;
-  final Entry? entry;
-  final _OpenEditor onEdit;
-
-  @override
-  Widget build(BuildContext context) {
-    final work = entry;
-    final title = work?.title ?? '添加${medium.label}';
-    return Semantics(
-      button: true,
-      label: work == null ? title : '打开${medium.label}作品，$title',
-      excludeSemantics: true,
-      onTap: () => onEdit(context, work, medium),
-      child: InkWell(
-        onTap: () => onEdit(context, work, medium),
-        child: CatalogCoverRow(
-          medium: medium,
-          workId: work?.id,
-          title: title,
-          caption: work == null ? '' : medium.label,
-        ),
-      ),
-    );
-  }
-}
-
-class _CatalogLine extends StatelessWidget {
-  const _CatalogLine({required this.entry, required this.onEdit});
-  final Entry entry;
-  final _OpenEditor onEdit;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    hint: '编辑${entry.medium.label}作品',
-    child: DecoratedBox(
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: archiveLine)),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: Builder(
-          builder: (anchor) => InkWell(
-            onTap: () => onEdit(anchor, entry),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Row(
-                children: [
-                  CatalogThumbnail(medium: entry.medium, workId: entry.id),
-                  const SizedBox(width: 13),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          entry.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            color: archiveInk,
-                            height: 1.3,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          entry.note.isEmpty ? entry.medium.label : entry.note,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            height: 1.4,
-                            color: archiveMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    size: 19,
-                    color: archiveMuted,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 class _FilterBar extends StatelessWidget {

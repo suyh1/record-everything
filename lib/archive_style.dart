@@ -186,38 +186,31 @@ class CatalogThumbnail extends StatelessWidget {
   );
 }
 
-class PosterPreview extends StatelessWidget {
-  const PosterPreview({super.key, required this.medium, required this.bytes});
+class PortraitPoster extends StatelessWidget {
+  const PortraitPoster({super.key, required this.medium, this.workId});
   final Medium medium;
-  final Uint8List? bytes;
+  final int? workId;
 
   @override
-  Widget build(BuildContext context) {
-    final image = bytes;
-    final fallback = MediaArtwork(medium: medium);
-    return SizedBox.fromSize(
-      size: posterPreviewSize,
-      child: ColoredBox(
-        color: medium.tint,
-        child: image == null
-            ? fallback
-            : Image.memory(
-                image,
-                fit: BoxFit.contain,
-                cacheWidth:
-                    (posterPreviewSize.width *
-                            MediaQuery.devicePixelRatioOf(context))
-                        .ceil(),
-                semanticLabel: '${medium.label}封面',
-                errorBuilder: (_, _, _) => fallback,
-              ),
+  Widget build(BuildContext context) => AspectRatio(
+    aspectRatio: 2 / 3,
+    child: ColoredBox(
+      color: medium.tint,
+      child: LayoutBuilder(
+        builder: (context, box) => MediaArtwork(
+          medium: medium,
+          workId: workId,
+          fit: BoxFit.cover,
+          cacheHeight: (box.maxHeight * MediaQuery.devicePixelRatioOf(context))
+              .ceil(),
+        ),
       ),
-    );
-  }
+    ),
+  );
 }
 
-class CatalogCoverRow extends StatelessWidget {
-  const CatalogCoverRow({
+class PosterTile extends StatelessWidget {
+  const PosterTile({
     super.key,
     required this.medium,
     this.workId,
@@ -228,50 +221,86 @@ class CatalogCoverRow extends StatelessWidget {
   final int? workId;
   final String title, caption;
 
-  static double heightOf(BuildContext context) {
-    final scale = MediaQuery.textScalerOf(context);
-    return math.max(
-      posterThumbnailSize.height,
-      scale.scale(18) * 2 * 1.25 + scale.scale(14) * 1.4,
-    );
-  }
-
   @override
-  Widget build(BuildContext context) => Row(
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      CatalogThumbnail(medium: medium, workId: workId),
-      const SizedBox(width: 12),
-      Expanded(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: archiveInk,
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                height: 1.25,
-              ),
-            ),
-            if (caption.isNotEmpty)
-              Text(
-                caption,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: archiveMuted,
-                  fontSize: 14,
-                  height: 1.4,
-                ),
-              ),
-          ],
+      PortraitPoster(medium: medium, workId: workId),
+      const SizedBox(height: 8),
+      Text(
+        title,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          color: archiveInk,
+          fontSize: 17,
+          height: 1.25,
+          fontWeight: FontWeight.w700,
         ),
       ),
+      if (caption.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 3),
+          child: Text(
+            caption,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: archiveMuted,
+              fontSize: 14,
+              height: 1.35,
+            ),
+          ),
+        ),
     ],
+  );
+}
+
+/// Lazy rows leave room for wrapped captions and keep the last row aligned.
+class SliverPosterWall extends StatelessWidget {
+  const SliverPosterWall({
+    super.key,
+    required this.mobile,
+    required this.count,
+    required this.itemBuilder,
+  });
+  final bool mobile;
+  final int count;
+  final IndexedWidgetBuilder itemBuilder;
+
+  @override
+  Widget build(BuildContext context) => SliverLayoutBuilder(
+    builder: (context, box) {
+      final gap = mobile ? 12.0 : 20.0;
+      final textScale = (MediaQuery.textScalerOf(context).scale(16) / 16).clamp(
+        1.0,
+        1.5,
+      );
+      final targetWidth = (mobile ? 166 : 194) * textScale;
+      final columns = math.max(
+        1,
+        ((box.crossAxisExtent + gap) / (targetWidth + gap)).round(),
+      );
+      return SliverList.builder(
+        itemCount: (count + columns - 1) ~/ columns,
+        itemBuilder: (context, row) => Padding(
+          padding: EdgeInsets.only(bottom: mobile ? 20 : 26),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var col = 0; col < columns; col++) ...[
+                if (col > 0) SizedBox(width: gap),
+                Expanded(
+                  child: row * columns + col < count
+                      ? itemBuilder(context, row * columns + col)
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    },
   );
 }
 
@@ -282,14 +311,15 @@ class MediaArtwork extends StatelessWidget {
     required this.medium,
     this.workId,
     this.cacheWidth,
-    this.fit = BoxFit.cover,
+    this.cacheHeight,
+    this.fit,
     this.alignment = Alignment.center,
   });
 
   final Medium medium;
   final int? workId;
-  final int? cacheWidth;
-  final BoxFit fit;
+  final int? cacheWidth, cacheHeight;
+  final BoxFit? fit;
   final Alignment alignment;
 
   @override
@@ -303,7 +333,8 @@ class MediaArtwork extends StatelessWidget {
         return Image.memory(
           bytes,
           cacheWidth: cacheWidth,
-          fit: medium == Medium.screen ? fit : BoxFit.contain,
+          cacheHeight: cacheHeight,
+          fit: fit ?? (medium == Medium.screen ? BoxFit.cover : BoxFit.contain),
           alignment: alignment,
           excludeFromSemantics: true,
           width: double.infinity,
@@ -317,7 +348,7 @@ class MediaArtwork extends StatelessWidget {
 
   Widget _stock() => Image.asset(
     'assets/art/${medium.name}.webp',
-    fit: fit,
+    fit: fit ?? BoxFit.cover,
     alignment: alignment,
     width: double.infinity,
     height: double.infinity,

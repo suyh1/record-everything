@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:record_everything/archive_style.dart';
 import 'package:record_everything/desktop_library.dart';
+import 'package:record_everything/artwork_detail_page.dart';
 import 'package:record_everything/entry_editor.dart';
 import 'package:record_everything/library.dart';
 import 'package:record_everything/main.dart' show ArchiveApp, LibraryPage;
@@ -70,7 +71,7 @@ void main() {
   );
 
   testWidgets(
-    'all catalogue thumbnails and detail previews stay compact',
+    'all catalogues open with readable portrait walls on phone and desktop',
     (tester) async {
       final mobile = defaultTargetPlatform == TargetPlatform.android;
       final library = Library(sqlite3.openInMemory());
@@ -83,41 +84,42 @@ void main() {
         size: mobile ? const Size(390, 844) : const Size(1280, 800),
       );
 
-      void checkThumbnails() {
-        final thumbnails = find.byType(CatalogThumbnail);
-        expect(thumbnails, findsWidgets);
-        for (final thumb in thumbnails.evaluate()) {
+      final posters = find.descendant(
+        of: find.byType(SliverPosterWall),
+        matching: find.byType(PortraitPoster),
+      );
+      void checkWall() {
+        expect(posters, findsWidgets);
+        for (final element in posters.evaluate()) {
           final size = tester.getSize(
-            find.byElementPredicate((e) => identical(e, thumb)),
+            find.byElementPredicate((e) => identical(e, element)),
           );
-          expect(size.width, lessThanOrEqualTo(40));
-          expect(size.height, lessThanOrEqualTo(60));
+          expect(size.width, inInclusiveRange(145, 235));
+          expect(size.height, closeTo(size.width * 1.5, .1));
         }
       }
 
-      checkThumbnails();
+      checkWall();
+      final first = tester.getTopLeft(posters.at(0));
+      final second = tester.getTopLeft(posters.at(1));
+      expect(second.dy, first.dy);
+      expect(second.dx, greaterThan(first.dx));
       if (mobile) {
-        await tester.drag(
-          find.byKey(const ValueKey('catalog-shelf')),
-          const Offset(-320, 0),
-        );
-        await tester.pumpAndSettle();
-        checkThumbnails();
-      } else {
-        await tapControl(tester, find.byKey(const ValueKey('view-list')));
-        checkThumbnails();
+        expect(tester.getTopLeft(posters.at(2)).dy, greaterThan(first.dy));
       }
       for (final medium in Medium.values) {
         await tapControl(tester, find.byKey(ValueKey('filter-${medium.name}')));
-        if (medium == Medium.book &&
-            find.byTooltip('封面视图').evaluate().isNotEmpty) {
-          await tapControl(tester, find.byTooltip('封面视图'));
-        }
-        final title = find.text('${medium.label}样本').last;
-        await tester.ensureVisible(title);
-        checkThumbnails();
-        await tapControl(tester, title);
-        expect(tester.getSize(find.byType(PosterPreview)), const Size(76, 114));
+        await tester.ensureVisible(posters.first);
+        await tester.pumpAndSettle();
+        checkWall();
+        await tester.tap(posters.first.hitTestable());
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<ArtworkDetailPage>(find.byType(ArtworkDetailPage))
+              .medium,
+          medium,
+        );
         await tapControl(tester, find.byType(BackButton));
       }
     },
@@ -281,13 +283,6 @@ void main() {
         tester,
         size: mobile ? const Size(390, 844) : const Size(1120, 760),
       );
-      if (mobile) {
-        await tester.drag(
-          find.byKey(const ValueKey('catalog-shelf')),
-          const Offset(-320, 0),
-        );
-        await tester.pumpAndSettle();
-      }
       await tapControl(tester, find.byKey(const ValueKey('add-screen')));
       await tester.enterText(find.byType(TextField).first, '星际穿越');
       await tapControl(tester, find.text('保存'));

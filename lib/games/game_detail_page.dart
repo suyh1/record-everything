@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../archive_style.dart';
+import '../artwork_detail_page.dart';
 import '../library.dart';
 import 'game_store.dart';
 
@@ -60,18 +61,12 @@ class _GameDetailPageState extends State<GameDetailPage> {
   @override
   Widget build(BuildContext context) {
     final subject = detail.subject;
-    final cover = PosterPreview(medium: Medium.game, bytes: detail.cover);
+    final sourceArt = detail.localCover || detail.cover == null
+        ? subject?.cover
+        : null;
     final info = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          entry.title,
-          style: TextStyle(
-            fontSize: widget.mobile ? 30 : 38,
-            height: 1.2,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
         if (subject != null) ...[
           if (subject.title != entry.title) Text(subject.title),
           if (subject.original != entry.title &&
@@ -154,75 +149,53 @@ class _GameDetailPageState extends State<GameDetailPage> {
           ),
       ],
     );
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('游戏详情'),
-        actions: [
-          Builder(
-            builder: (anchor) => IconButton(
-              tooltip: '编辑游戏记录',
-              onPressed: () => _edit(anchor),
-              icon: const Icon(Icons.edit_outlined),
-            ),
+    return ArtworkDetailPage(
+      medium: Medium.game,
+      title: entry.title,
+      pageTitle: '游戏详情',
+      cover: detail.cover,
+      mobile: widget.mobile,
+      maxWidth: 1080,
+      backdrop: sourceArt == null ? null : NetworkImage(sourceArt.toString()),
+      actions: [
+        Builder(
+          builder: (anchor) => IconButton(
+            tooltip: '编辑游戏记录',
+            onPressed: () => _edit(anchor),
+            icon: const Icon(Icons.edit_outlined),
           ),
-        ],
-      ),
-      body: SafeArea(
-        top: false,
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final wide = !widget.mobile && box.maxWidth >= 700;
-            final content = Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+        ),
+      ],
+      content: (width) {
+        final wide = !widget.mobile && width >= 640;
+        return [
+          SliverList.list(
+            children: [
+              if (wide)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: info),
+                    const SizedBox(width: 30),
+                    Expanded(child: play),
+                  ],
+                )
+              else ...[
                 info,
                 const SizedBox(height: 22),
                 play,
-                if (subject != null && subject.summary.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  const Divider(),
-                  Text('游戏简介', style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: 6),
-                  Text(subject.summary),
-                ],
               ],
-            );
-            return ListView(
-              padding: EdgeInsets.symmetric(
-                horizontal: wide ? 40 : 20,
-                vertical: 18,
-              ),
-              children: [
-                Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1000),
-                    child: wide
-                        ? Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              cover,
-                              const SizedBox(width: 20),
-                              Expanded(child: content),
-                            ],
-                          )
-                        : Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: cover,
-                              ),
-                              const SizedBox(height: 12),
-                              content,
-                            ],
-                          ),
-                  ),
-                ),
+              if (subject != null && subject.summary.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                const Divider(),
+                Text('游戏简介', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 6),
+                Text(subject.summary),
               ],
-            );
-          },
-        ),
-      ),
+            ],
+          ),
+        ];
+      },
     );
   }
 }
