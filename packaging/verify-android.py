@@ -10,6 +10,11 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 # Android ELF class, e_machine, and the Flutter SDK's split versionCode offset.
 ABIS = {"armeabi-v7a": (1, 40, 1000), "arm64-v8a": (2, 183, 2000), "x86_64": (2, 62, 4000)}
 SIGNATURE_MEMBER = re.compile(r"META-INF/([A-Z0-9_-]{1,8})\.(SF|RSA|DSA|EC)")
+# Build Tools 37 identifies the signer by scheme and may include a v3 SDK range.
+SIGNER_LABEL = re.compile(
+    r"Signer #1|V[12] Signer:|V3\.[01] Signer:"
+    r"(?: \(minSdkVersion=[0-9]+(?: \(dev release=true\))?, maxSdkVersion=[0-9]+\))?"
+)
 BLOCK = 1024 * 1024
 
 
@@ -25,10 +30,16 @@ def verify_signature(tool, apk, certificate=None, v1=False):
         command += ["--min-sdk-version", "23", "--max-sdk-version", "23"]
     result = subprocess.run([*command, apk], check=True, capture_output=True, text=True)
     output = result.stdout
-    require(re.search(r"^Number of signers: 1$", output, re.M), f"{apk}: expected one signer")
-    digests = re.findall(r"^Signer #(\d+) certificate SHA-256 digest: ([0-9a-fA-F]{64})$", output, re.M)
-    require(len(digests) == 1 and digests[0][0] == "1", f"{apk}: ambiguous signing certificate")
-    actual = digests[0][1].lower()
+    counts = re.findall(r"^Number of signers: (.*)$", output, re.M)
+    require(counts == ["1"], f"{apk}: expected one signer")
+    certificates = [(label, digest) for label, digest in
+                    re.findall(r"^(.+) certificate SHA-256 digest: (.*)$", output, re.M)
+                    if label not in ("Source Stamp Signer", "Source Stamp Signer:")]
+    require(len(certificates) == 1, f"{apk}: expected one signing certificate digest")
+    label, digest = certificates[0]
+    require(SIGNER_LABEL.fullmatch(label) and re.fullmatch(r"[0-9a-fA-F]{64}", digest),
+            f"{apk}: invalid signing certificate digest or signer label")
+    actual = digest.lower()
     if certificate is not None:
         require(actual == certificate, f"{apk}: signing certificate does not match the release fingerprint")
     scheme = r"v1" if v1 else r"v(?:2|3|3\.1)"
