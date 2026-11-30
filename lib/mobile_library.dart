@@ -20,9 +20,11 @@ class MobileLibrary extends StatefulWidget {
     required this.filter,
     required this.onFilter,
     required this.onEdit,
+    required this.onSettings,
   });
 
   final Widget? shelf;
+  final VoidCallback onSettings;
   final List<Entry> entries;
   final Medium? filter;
   final ValueChanged<Medium?> onFilter;
@@ -57,7 +59,7 @@ class _MobileLibraryState extends State<MobileLibrary> {
             constraints: const BoxConstraints(maxWidth: 680),
             child: Column(
               children: [
-                _Masthead(onEdit: widget.onEdit),
+                _Masthead(onEdit: widget.onEdit, onSettings: widget.onSettings),
                 Expanded(
                   child:
                       widget.shelf ??
@@ -86,7 +88,8 @@ class _MobileLibraryState extends State<MobileLibrary> {
 }
 
 class _Masthead extends StatelessWidget {
-  const _Masthead({required this.onEdit});
+  const _Masthead({required this.onEdit, required this.onSettings});
+  final VoidCallback onSettings;
   final _OpenEditor onEdit;
 
   @override
@@ -117,6 +120,13 @@ class _Masthead extends StatelessWidget {
               ),
             ),
             const ArchiveMotionButton(),
+            TextButton.icon(
+              key: const ValueKey('open-settings'),
+              onPressed: onSettings,
+              icon: const Icon(Icons.settings_outlined, size: 20),
+              label: const Text('设置'),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            ),
             Builder(
               builder: (anchor) => IconButton.filled(
                 key: const ValueKey('add-work'),

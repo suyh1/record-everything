@@ -108,7 +108,7 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
       if (mounted && ticket == generation) {
         setState(
           () => message = e is TmdbAccessDenied
-              ? 'TMDB 令牌无效，可在查找海报的来源设置中更新。'
+              ? 'TMDB 令牌无效，可在首页「设置 → TMDB 影视资料」中更新。'
               : '无法搜索 TMDB，请检查网络后重试。',
         );
       }
@@ -137,7 +137,7 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
       if (mounted && ticket == generation) {
         setState(
           () => message = e is TmdbAccessDenied
-              ? 'TMDB 令牌无效，可在查找海报的来源设置中更新。'
+              ? 'TMDB 令牌无效，可在首页「设置 → TMDB 影视资料」中更新。'
               : '作品资料暂时无法更新，请重试。',
         );
       }

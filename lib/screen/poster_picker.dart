@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../archive_style.dart';
+import '../archive_settings.dart';
 import 'poster_lookup.dart';
 
 typedef SelectedPoster = ({PosterMatch match, Uint8List bytes});
@@ -180,10 +181,10 @@ class _PosterPickerState extends State<PosterPicker> {
                       onPressed: _selecting != null
                           ? null
                           : () async {
-                              final changed = await showDialog<bool>(
-                                context: context,
-                                builder: (_) =>
-                                    _SourceSettings(lookup: widget.lookup),
+                              final changed = await showArchiveSettings(
+                                context,
+                                widget.lookup,
+                                mobile: widget.mobile,
                               );
                               if (mounted && changed == true) {
                                 _changed(_query.text, immediate: true);
@@ -317,83 +318,4 @@ class _PosterPickerState extends State<PosterPicker> {
       ),
     );
   }
-}
-
-class _SourceSettings extends StatefulWidget {
-  const _SourceSettings({required this.lookup});
-  final PosterLookup lookup;
-  @override
-  State<_SourceSettings> createState() => _SourceSettingsState();
-}
-
-class _SourceSettingsState extends State<_SourceSettings> {
-  late final _token = TextEditingController(text: widget.lookup.token);
-  late bool _remember = widget.lookup.remembered;
-  String? _error;
-  @override
-  void dispose() {
-    _token.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    try {
-      widget.lookup.configure(_token.text, remember: _remember);
-      Navigator.pop(context, true);
-    } catch (_) {
-      setState(() => _error = '设置保存失败，请重试。');
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('海报来源'),
-    scrollable: true,
-    content: SizedBox(
-      width: 400,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            '默认同时搜索豆瓣与 TMDB 公开页面。在 TMDB 账号的「设置 → API」中可取得只读访问令牌，填写后改用官方搜索 API。',
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _token,
-            obscureText: true,
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: const InputDecoration(
-              labelText: 'API Read Access Token',
-              helperText: '留空使用公开搜索',
-            ),
-          ),
-          CheckboxListTile(
-            value: _remember,
-            onChanged: (v) => setState(() => _remember = v ?? false),
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            title: const Text('在此设备记住令牌'),
-            subtitle: const Text('勾选后以明文保存在本机资料库。'),
-          ),
-          if (_error != null) Text(_error!),
-          const Divider(),
-          const SizedBox(height: 8),
-          Image.asset('assets/art/tmdb.png', width: 96, semanticLabel: 'TMDB'),
-          const SizedBox(height: 6),
-          const Text(
-            'This product uses the TMDB API but is not endorsed or certified by TMDB.',
-            style: TextStyle(fontSize: 12, color: archiveMuted),
-          ),
-        ],
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('取消'),
-      ),
-      FilledButton(onPressed: _save, child: const Text('应用')),
-    ],
-  );
 }

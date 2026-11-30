@@ -9,6 +9,7 @@ class DesktopLibrary extends StatefulWidget {
     super.key,
     this.shelf,
     this.onFindBook,
+    required this.onSettings,
     required this.entries,
     required this.filter,
     required this.onFilter,
@@ -18,6 +19,7 @@ class DesktopLibrary extends StatefulWidget {
 
   final Widget? shelf;
   final VoidCallback? onFindBook;
+  final VoidCallback onSettings;
   final List<Entry> entries;
   final Medium? filter;
   final ValueChanged<Medium?> onFilter;
@@ -62,6 +64,10 @@ class _DesktopLibraryState extends State<DesktopLibrary> {
   Widget build(BuildContext context) {
     return CallbackShortcuts(
       bindings: {
+        const SingleActivator(LogicalKeyboardKey.comma, meta: true):
+            widget.onSettings,
+        const SingleActivator(LogicalKeyboardKey.comma, control: true):
+            widget.onSettings,
         if (widget.onFindBook != null) ...{
           const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
               widget.onFindBook!,
@@ -88,6 +94,7 @@ class _DesktopLibraryState extends State<DesktopLibrary> {
                   entries: widget.entries,
                   selected: widget.filter,
                   onFilter: widget.onFilter,
+                  onSettings: widget.onSettings,
                 ),
                 Expanded(
                   child: Column(
@@ -205,9 +212,11 @@ class _Sidebar extends StatelessWidget {
     required this.entries,
     required this.selected,
     required this.onFilter,
+    required this.onSettings,
   });
 
   final bool full;
+  final VoidCallback onSettings;
   final bool iconsOnly;
   final List<Entry> entries;
   final Medium? selected;
@@ -293,6 +302,25 @@ class _Sidebar extends StatelessWidget {
             ),
           ),
           const Divider(color: archiveLine, height: 1),
+          Align(
+            alignment: full ? Alignment.centerLeft : Alignment.center,
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: padding),
+              child: full
+                  ? TextButton.icon(
+                      key: const ValueKey('open-settings'),
+                      onPressed: onSettings,
+                      icon: const Icon(Icons.settings_outlined, size: 20),
+                      label: const Text('设置'),
+                    )
+                  : IconButton(
+                      key: const ValueKey('open-settings'),
+                      onPressed: onSettings,
+                      icon: const Icon(Icons.settings_outlined),
+                      tooltip: '设置',
+                    ),
+            ),
+          ),
           Padding(
             padding: EdgeInsets.symmetric(vertical: 8, horizontal: padding),
             child: Align(

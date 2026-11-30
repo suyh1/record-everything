@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart' show Database, SqliteException, sqlite3;
 
 import 'archive_style.dart';
+import 'archive_settings.dart';
 import 'books/book_detail.dart';
 import 'books/book_editor.dart';
 import 'books/book_overlay.dart';
@@ -253,11 +254,25 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
   final _covers = <int, Uint8List?>{};
   final _bookSearchFocus = FocusNode();
   int _revision = 0;
+  static const _settingsMenu = MethodChannel('record_everything/settings');
+
+  Future<void> _openSettings() async {
+    final observer = Navigator.of(context).widget.observers
+        .whereType<_LibraryNavigation>()
+        .firstOrNull;
+    if (observer?.top?.settings.name == archiveSettingsRoute) return;
+    await showArchiveSettings(context, _posters, mobile: _mobile);
+  }
 
   @override
   void initState() {
     super.initState();
     if (widget._isWidgetShelf) return;
+    if (Platform.isMacOS) {
+      _settingsMenu.setMethodCallHandler((call) async {
+        if (call.method == 'open' && mounted) await _openSettings();
+      });
+    }
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -321,6 +336,7 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
   void dispose() {
     _bookSearchFocus.dispose();
     if (!widget._isWidgetShelf) {
+      if (Platform.isMacOS) _settingsMenu.setMethodCallHandler(null);
       WidgetsBinding.instance.removeObserver(this);
       ReadingHomeWidget.detach();
     }
@@ -513,6 +529,7 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
                 entries: _entries,
                 filter: _filter,
                 onFilter: _select,
+                onSettings: _openSettings,
                 onEdit: _edit,
               )
             : Scaffold(
@@ -528,6 +545,7 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
                       entries: _entries,
                       filter: _filter,
                       onFilter: _select,
+                      onSettings: _openSettings,
                       onEdit: _edit,
                       expanded: constraints.maxWidth >= 1024,
                     ),

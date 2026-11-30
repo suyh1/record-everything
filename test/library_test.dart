@@ -9,9 +9,65 @@ import 'package:record_everything/entry_editor.dart';
 import 'package:record_everything/library.dart';
 import 'package:record_everything/main.dart' show ArchiveApp, LibraryPage;
 import 'package:record_everything/mobile_library.dart';
+import 'package:record_everything/screen/screen_store.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 void main() {
+  testWidgets(
+    'configure TMDB from an empty library and reopen it from the film shelf',
+    (tester) async {
+      final mobile = defaultTargetPlatform == TargetPlatform.android;
+      final library = await openTestLibrary(
+        tester,
+        size: mobile ? const Size(390, 844) : const Size(1120, 760),
+      );
+      final store = ScreenStore(library);
+      final settings = find.byKey(const ValueKey('open-settings'));
+      final field = find.byType(TextField);
+      await tapControl(tester, settings);
+      expect(find.text('TMDB 影视资料'), findsOneWidget);
+      expect(tester.widget<TextField>(field).obscureText, isTrue);
+      await tester.enterText(field, ' temporary ');
+      if (mobile) {
+        tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+        await tester.pumpAndSettle();
+      }
+      await tapControl(tester, find.text('应用'));
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(store.savedToken, isEmpty);
+      await tapControl(tester, find.byKey(const ValueKey('filter-screen')));
+      if (mobile) {
+        await tapControl(tester, settings);
+      } else {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.comma);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+      }
+      expect(tester.widget<TextField>(field).controller!.text, 'temporary');
+      await tapControl(tester, find.byType(Checkbox));
+      await tapControl(tester, find.text('应用'));
+      expect(store.savedToken, 'temporary');
+      await tapControl(tester, settings);
+      await tester.enterText(field, 'discard');
+      if (mobile) {
+        await tapControl(tester, find.byType(BackButton));
+      } else {
+        await tapControl(tester, find.text('取消'));
+      }
+      expect(store.savedToken, 'temporary');
+      await tapControl(tester, settings);
+      await tester.enterText(field, '');
+      await tapControl(tester, find.text('应用'));
+      expect(store.savedToken, isEmpty);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.windows,
+    }),
+  );
+
   test('an existing catalogue opens with its original IDs and notes', () {
     final db = sqlite3.openInMemory();
     addTearDown(db.close);
