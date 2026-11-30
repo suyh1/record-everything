@@ -24,14 +24,16 @@ class PosterMatch {
     this.kind,
     this.source,
     this.thumb,
-    this.poster,
-  );
+    this.poster, {
+    this.tmdbId,
+  });
   final String title;
   final String year;
   final ScreenKind kind;
   final PosterSource source;
   final Uri thumb;
   final Uri poster;
+  final int? tmdbId;
 }
 
 String _year(Object? value) =>
@@ -102,6 +104,9 @@ List<PosterMatch> parseTmdb(String body) {
         PosterSource.tmdb,
         Uri.https('image.tmdb.org', '/t/p/w154/$file'),
         Uri.https('image.tmdb.org', '/t/p/w500/$file'),
+        tmdbId: int.tryParse(
+          RegExp(r'^/(?:movie|tv)/(\d+)').firstMatch(link)?.group(1) ?? '',
+        ),
       ),
     );
     if (matches.length == 12) break;
@@ -135,6 +140,7 @@ List<PosterMatch> parseTmdbApi(String body) {
         PosterSource.tmdb,
         Uri.https('image.tmdb.org', '/t/p/w154$path'),
         Uri.https('image.tmdb.org', '/t/p/w500$path'),
+        tmdbId: row['id'] as int?,
       ),
     );
     if (matches.length == 12) break;
@@ -166,6 +172,26 @@ class PosterLookup {
   bool _remembered;
   String get token => _token;
   bool get remembered => _remembered;
+
+  Future<String> tmdbPage(String path) async => utf8.decode(
+    await _request(
+      Uri.https('www.themoviedb.org', path, {'language': 'zh-CN'}),
+      4 * 1024 * 1024,
+    ),
+  );
+
+  Future<Map<String, dynamic>> tmdbDetails(
+    String path, {
+    String? append,
+  }) async {
+    final uri = Uri.https('api.themoviedb.org', '/3$path', {
+      'language': 'zh-CN',
+      'append_to_response': ?append,
+    });
+    return jsonDecode(
+      utf8.decode(await _request(uri, 4 * 1024 * 1024, bearer: _token)),
+    ) as Map<String, dynamic>;
+  }
 
   void configure(String value, {required bool remember}) {
     final token = value.trim();
@@ -264,7 +290,8 @@ Future<Uint8List> _fetch(Uri uri, int limit, {String? bearer}) async {
     ..connectionTimeout = const Duration(seconds: 4);
   Future<Uint8List> fetch() async {
     final request = await client.getUrl(uri);
-    request.followRedirects = false;
+    request.followRedirects =
+        bearer == null && uri.host == 'www.themoviedb.org';
     if (bearer != null) {
       request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $bearer');
     }

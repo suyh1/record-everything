@@ -12,7 +12,7 @@ import 'screen/poster_lookup.dart';
 import 'screen/poster_picker.dart';
 import 'screen/screen_store.dart';
 
-Future<bool?> showEntryEditor({
+Future<int?> showEntryEditor({
   required BuildContext context,
   required BuildContext anchor,
   required Library library,
@@ -43,8 +43,8 @@ Future<bool?> showEntryEditor({
   final reduced =
       MediaQuery.disableAnimationsOf(context) ||
       MediaQuery.reduceMotionOf(context);
-  return navigator.push<bool>(
-    RawDialogRoute<bool>(
+  return navigator.push<int>(
+    RawDialogRoute<int>(
       settings: RouteSettings(
         name: entry == null ? 'work/new' : 'work/${entry.id}',
       ),
@@ -124,6 +124,7 @@ class _EntryEditorState extends State<EntryEditor>
       (widget.entry == null ? WatchStatus.planned : null);
   late String year = widget.screenInfo.year;
   late String posterSource = widget.screenInfo.source;
+  late int? tmdbId = widget.screenInfo.tmdbId;
   late Uint8List? poster = widget.entry?.medium == Medium.screen
       ? widget.screens.poster(widget.entry!.id)
       : null;
@@ -147,7 +148,7 @@ class _EntryEditorState extends State<EntryEditor>
     super.dispose();
   }
 
-  void close([bool? result]) {
+  void close([int? result]) {
     if (closing || ModalRoute.of(context)?.isCurrent != true) return;
     closing = true;
     Navigator.pop(context, result);
@@ -163,8 +164,9 @@ class _EntryEditorState extends State<EntryEditor>
       return;
     }
     try {
+      late final int savedId;
       if (medium == Medium.screen) {
-        widget.screens.save(
+        savedId = widget.screens.save(
           title.text,
           note.text,
           ScreenInfo(
@@ -172,6 +174,7 @@ class _EntryEditorState extends State<EntryEditor>
             status: watchStatus,
             year: year,
             source: posterSource,
+            tmdbId: tmdbId,
           ),
           poster,
           id: widget.entry?.id,
@@ -183,8 +186,9 @@ class _EntryEditorState extends State<EntryEditor>
           note.text,
           id: widget.entry?.id,
         );
+        savedId = widget.entry?.id ?? widget.library.db.lastInsertRowId;
       }
-      close(true);
+      close(savedId);
     } on SqliteException {
       setState(() => saveError = '保存失败，请检查可用空间后重试。');
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -613,7 +617,16 @@ class _EntryEditorState extends State<EntryEditor>
           mobile: widget.mobile,
         );
         if (mounted && selected != null) {
+          final sameTitle =
+              title.text.trim() == selected.match.title &&
+              (year.isEmpty || selected.match.year == year) &&
+              kind == selected.match.kind;
+          final nextId = selected.match.tmdbId ?? (sameTitle ? tmdbId : null);
+          if (!await confirmChange(selected.match.kind, nextId) || !mounted) {
+            return;
+          }
           setState(() {
+            tmdbId = nextId;
             poster = selected.bytes;
             posterSource = selected.match.source.label;
             year = selected.match.year;
@@ -628,6 +641,28 @@ class _EntryEditorState extends State<EntryEditor>
     } finally {
       if (mounted) setState(() => loadingPoster = false);
     }
+  }
+
+  Future<bool> confirmChange(ScreenKind? newKind, int? newId) async {
+    if (tmdbId == null || (kind == newKind && tmdbId == newId)) return true;
+    return await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: const Text('更换关联作品？'),
+            content: const Text('保存后会清除原作品的资料和分集观看记录。'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: const Text('更换'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
   }
 
   Widget buildPosterControls() {
@@ -692,7 +727,15 @@ class _EntryEditorState extends State<EntryEditor>
                 for (final k in ScreenKind.values)
                   DropdownMenuItem(value: k, child: Text(k.label)),
               ],
-              onChanged: (v) => setState(() => kind = v),
+              onChanged: (v) async {
+                if (v == kind || !await confirmChange(v, null) || !mounted) {
+                  return;
+                }
+                setState(() {
+                  kind = v;
+                  tmdbId = null;
+                });
+              },
             ),
             DropdownButton<WatchStatus>(
               value: watchStatus,
@@ -729,7 +772,14 @@ class _EntryEditorState extends State<EntryEditor>
             Semantics(
               selected: choice == medium,
               child: TextButton(
-                onPressed: () => setState(() => medium = choice),
+                onPressed: () async {
+                  if (choice == medium) return;
+                  if (medium == Medium.screen &&
+                      !await confirmChange(null, null)) {
+                    return;
+                  }
+                  if (mounted) setState(() => medium = choice);
+                },
                 style: TextButton.styleFrom(
                   minimumSize: Size(48, widget.mobile ? 48 : 36),
                   foregroundColor: choice == medium ? archiveInk : archiveMuted,

@@ -21,6 +21,7 @@ import 'library.dart';
 import 'mobile_library.dart';
 import 'screen/poster_lookup.dart';
 import 'screen/screen_shelf.dart';
+import 'screen/screen_detail_page.dart';
 import 'screen/screen_store.dart';
 
 void main() async {
@@ -399,7 +400,12 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
         _refresh();
         return;
       }
-      final changed = await showEntryEditor(
+      if (medium == Medium.screen && entry != null) {
+        await _openScreen(entry);
+        _refresh();
+        return;
+      }
+      final savedId = await showEntryEditor(
         context: context,
         anchor: anchor,
         library: widget.library,
@@ -410,7 +416,7 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
         medium: medium,
         mobile: _mobile,
       );
-      if (changed == true && mounted) {
+      if (savedId != null && mounted) {
         _refresh();
         if (MediaQuery.supportsAnnounceOf(context)) {
           SemanticsService.sendAnnouncement(
@@ -419,6 +425,12 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
             Directionality.of(context),
           );
         }
+        final added = entry == null ? _screens.work(savedId) : null;
+        if (added != null &&
+            _screenDetails[savedId]?.source.isNotEmpty == true) {
+          await _openScreen(added);
+          _refresh();
+        }
       }
     } finally {
       _editing = false;
@@ -426,6 +438,24 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
   }
 
   void _select(Medium? medium) => setState(() => _filter = medium);
+
+  Future<void> _openScreen(Entry entry) {
+    final page = ScreenDetailPage(
+      entry: entry,
+      store: _screens,
+      posters: _posters,
+      mobile: _mobile,
+    );
+    return Navigator.of(context).push<void>(
+      MediaQuery.disableAnimationsOf(context)
+          ? PageRouteBuilder<void>(
+              pageBuilder: (_, _, _) => page,
+              transitionDuration: Duration.zero,
+              reverseTransitionDuration: Duration.zero,
+            )
+          : MaterialPageRoute<void>(builder: (_) => page),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {

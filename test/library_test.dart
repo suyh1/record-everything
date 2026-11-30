@@ -200,11 +200,15 @@ void main() {
     expect(find.text('沙丘'), findsNothing);
     expect(find.text('二刷'), findsOneWidget);
     await tapControl(tester, find.text('星际穿越'));
+    await tapControl(tester, find.byTooltip('编辑观影记录'));
     await tester.enterText(find.byType(TextField).last, '影院重映');
     await tapControl(tester, find.text('保存'));
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
     await tapControl(tester, find.byKey(const ValueKey('view-grid')));
     expect(find.text('沙丘'), findsNothing);
     await tapControl(tester, find.text('星际穿越'));
+    await tapControl(tester, find.byTooltip('编辑观影记录'));
     expect(
       tester.widget<TextField>(find.byType(TextField).last).controller!.text,
       '影院重映',

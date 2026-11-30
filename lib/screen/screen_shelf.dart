@@ -379,7 +379,7 @@ class _PosterPagesState extends State<_PosterPages> {
                       aspectRatio: 2 / 3,
                       child: Semantics(
                         button: true,
-                        label: '编辑${item.title}',
+                        label: '查看${item.title}详情',
                         child: InkWell(
                           onTap: () => widget.onEdit(context, item),
                           child: _Poster(item),
