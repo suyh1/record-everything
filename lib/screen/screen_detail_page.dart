@@ -609,6 +609,7 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
       medium: Medium.screen,
       title: entry.title,
       cover: poster,
+      heroTag: 'work-cover-${entry.id}',
       mobile: widget.mobile,
       maxWidth: 1280,
       backdrop: backdrop.isEmpty ? null : NetworkImage(backdrop),

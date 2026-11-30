@@ -2,8 +2,10 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'archive_motion.dart';
 import 'archive_style.dart';
 import 'library.dart';
+import 'library_bento.dart';
 
 typedef _OpenEditor = void Function(
   BuildContext anchor, [
@@ -15,6 +17,7 @@ class MobileLibrary extends StatefulWidget {
   const MobileLibrary({
     super.key,
     this.shelf,
+    this.spotlights = const [],
     required this.entries,
     required this.filter,
     required this.onFilter,
@@ -23,6 +26,7 @@ class MobileLibrary extends StatefulWidget {
   });
 
   final Widget? shelf;
+  final List<ActiveSpotlight> spotlights;
   final VoidCallback onSettings;
   final List<Entry> entries;
   final Medium? filter;
@@ -65,10 +69,13 @@ class _MobileLibraryState extends State<MobileLibrary> {
                       _Collection(
                         key: ValueKey(filter),
                         entries: visible,
+                        allEntries: widget.entries,
+                        spotlights: filter == null ? widget.spotlights : const [],
                         filter: filter,
                         canShowAll:
                             widget.entries.isNotEmpty && visible.isEmpty,
                         onShowAll: () => widget.onFilter(null),
+                        onFilter: widget.onFilter,
                         onEdit: widget.onEdit,
                         seen: _seen,
                       ),
@@ -154,16 +161,22 @@ class _Collection extends StatelessWidget {
   const _Collection({
     super.key,
     required this.entries,
+    required this.allEntries,
+    required this.spotlights,
     required this.filter,
     required this.canShowAll,
     required this.onShowAll,
+    required this.onFilter,
     required this.onEdit,
     required this.seen,
   });
   final List<Entry> entries;
+  final List<Entry> allEntries;
+  final List<ActiveSpotlight> spotlights;
   final Medium? filter;
   final bool canShowAll;
   final VoidCallback onShowAll;
+  final ValueChanged<Medium?> onFilter;
   final _OpenEditor onEdit;
   final Set<int> seen;
 
@@ -203,6 +216,16 @@ class _Collection extends StatelessWidget {
                 ),
                 const SizedBox(height: 14),
                 const Divider(height: 1, color: archiveInk),
+                if (spotlights.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  LibraryBento(
+                    items: spotlights,
+                    entries: allEntries,
+                    mobile: true,
+                    onOpen: (anchor, entry) => onEdit(anchor, entry),
+                    onFilter: onFilter,
+                  ),
+                ],
                 if (empty)
                   const Padding(
                     padding: EdgeInsets.only(top: 12),
@@ -220,16 +243,18 @@ class _Collection extends StatelessWidget {
             itemBuilder: (context, index) {
               final entry = empty ? null : entries[index];
               final medium = entry?.medium ?? categories[index];
-              final tile = InkWell(
+              final tile = ArchiveTiltPlate(
                 key: ValueKey(
                   entry == null
                       ? 'add-${medium.name}'
                       : 'open-work-${entry.id}',
                 ),
+                enableTilt: false,
                 onTap: () => onEdit(context, entry, medium),
                 child: PosterTile(
                   medium: medium,
                   workId: entry?.id,
+                  heroTag: entry == null ? null : 'work-cover-${entry.id}',
                   title: entry?.title ?? '添加${medium.label}',
                   caption: entry == null
                       ? ''

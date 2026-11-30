@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../archive_motion.dart';
 import '../archive_style.dart';
 import '../library.dart';
 import 'game_lookup.dart';
@@ -199,7 +200,28 @@ class _GamePickerState extends State<GamePicker> {
             padding: const EdgeInsets.only(top: 14),
             child: Text(preview.summary),
           ),
-      ] else
+      ] else if (_busy && _results.isEmpty)
+        for (var i = 0; i < 4; i++)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 10),
+            child: Row(
+              children: [
+                ArchiveSkeleton(width: 37, height: 56, radius: 2),
+                SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ArchiveSkeleton(width: 180, height: 16),
+                      SizedBox(height: 8),
+                      ArchiveSkeleton(width: 120, height: 12),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          )
+      else
         for (final match in _results)
           ListTile(
             contentPadding: const EdgeInsets.symmetric(vertical: 4),

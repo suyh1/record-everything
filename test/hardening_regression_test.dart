@@ -1,17 +1,22 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:record_everything/archive_motion.dart';
 import 'package:record_everything/artwork_backdrop.dart';
 import 'package:record_everything/artwork_detail_page.dart';
 import 'package:record_everything/books/book_list_transfer.dart';
 import 'package:record_everything/books/book_note_io.dart';
 import 'package:record_everything/books/book_note_store.dart';
 import 'package:record_everything/books/book_spreadsheet.dart';
+import 'package:record_everything/books/book_stats.dart';
 import 'package:record_everything/books/book_store.dart';
+import 'package:record_everything/games/game_store.dart';
 import 'package:record_everything/library.dart';
+import 'package:record_everything/library_bento.dart';
+import 'package:record_everything/main.dart';
 import 'package:record_everything/screen/guide_data.dart';
 import 'package:record_everything/screen/poster_lookup.dart';
 import 'package:record_everything/screen/screen_store.dart';
@@ -242,5 +247,162 @@ void main() {
     // Corrupted cached JSON does not crash guide() reader.
     db.execute('UPDATE screen_guide SET body=? WHERE work_id=?', ['{bad json', id]);
     expect(screens.guide(id), isNull);
+  });
+
+  testWidgets(
+    'homepage Bento Grid surfaces active works across media and desktop Ctrl+1..4 switches shelves',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1120, 820);
+      addTearDown(tester.view.reset);
+
+      final library = Library(sqlite3.openInMemory());
+      addTearDown(library.db.close);
+      final books = BookStore(library);
+      final screens = ScreenStore(library);
+      final games = GameStore(library);
+
+      final bookId = books.saveBook(title: '沙丘', author: '赫伯特', totalPages: 500);
+      books.saveRecord(
+        bookId: bookId,
+        date: DateTime(2026, 3, 1),
+        start: 0,
+        end: 180,
+        seconds: 3600,
+      );
+      screens.save(
+        '星际穿越',
+        '',
+        const ScreenInfo(kind: ScreenKind.movie, status: WatchStatus.watching),
+        null,
+      );
+      games.save(
+        '空洞骑士',
+        '',
+        (subject: null, cover: null, localCover: false),
+        const GameRun(status: PlayStatus.playing, platform: 'PC'),
+      );
+
+      await tester.pumpWidget(
+        ArchiveApp(
+          library: library,
+          home: LibraryPage(library: library, bookStore: books),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LibraryBento), findsOneWidget);
+      expect(find.text('正在进行'), findsOneWidget);
+      expect(find.text('3 部进行中'), findsOneWidget);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(find.text('阅读书架'), findsOneWidget);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit3);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(find.text('我的片库'), findsOneWidget);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit4);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(find.text('我的游戏库'), findsOneWidget);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(find.text('我的馆藏'), findsOneWidget);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets('reading stats renders magnetic curve, rolling number and Aurora annual review', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+
+    final library = Library(sqlite3.openInMemory());
+    addTearDown(library.db.close);
+    final books = BookStore(library);
+    final id = books.saveBook(title: '银河帝国', totalPages: 300);
+    books.saveRecord(
+      bookId: id,
+      date: DateTime.now(),
+      start: 0,
+      end: 60,
+      seconds: 2400,
+    );
+
+    await tester.pumpWidget(
+      ArchiveApp(library: library, home: BookStatsPage(store: books)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(ArchiveRollingNumber), findsOneWidget);
+
+    await tester.tap(find.text('目标与回顾'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ArchiveAuroraHeader), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets('anchored sheet snaps across anchors and respects Reduce Motion', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+
+    Widget buildHost(bool disableAnimations) => MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(
+          disableAnimations: disableAnimations,
+        ),
+        child: child!,
+      ),
+      home: Scaffold(
+        body: Builder(
+          builder: (ctx) => Center(
+            child: FilledButton(
+              onPressed: () => showArchiveAnchoredSheet<void>(
+                context: ctx,
+                builder: (_, controller) => ListView(
+                  controller: controller,
+                  children: const [ListTile(title: Text('多锚点抽屉内容'))],
+                ),
+              ),
+              child: const Text('打开抽屉'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(buildHost(false));
+    await tester.tap(find.text('打开抽屉'));
+    await tester.pumpAndSettle();
+    expect(find.text('多锚点抽屉内容'), findsOneWidget);
+    final sheetNormal = tester.widget<DraggableScrollableSheet>(
+      find.byType(DraggableScrollableSheet),
+    );
+    expect(sheetNormal.snap, isTrue);
+    expect(sheetNormal.snapSizes, containsAll(<double>[.35, .65, .92]));
+
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+
+    await tester.pumpWidget(buildHost(true));
+    await tester.tap(find.text('打开抽屉'));
+    await tester.pumpAndSettle();
+    final sheetReduced = tester.widget<DraggableScrollableSheet>(
+      find.byType(DraggableScrollableSheet),
+    );
+    expect(sheetReduced.snap, isFalse);
   });
 }

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../archive_motion.dart';
 import '../archive_style.dart';
 import 'book_stats_data.dart';
 import 'book_stats_trend.dart';
@@ -742,16 +743,37 @@ class _BookStatsPageState extends State<BookStatsPage> {
           ),
         ),
         const SizedBox(height: 14),
-        _Panel(
-          title: '$goalYear 年阅读回顾',
-          children: [
-            Text(
-              '${annual.readingDays} 天 · ${_duration(annual.seconds)} · 最长连续 ${annual.longestStreak} 天',
-            ),
-            const SizedBox(height: 8),
-            if (annual.finished.isEmpty) const Text('这一年还没有读完的书。'),
-            for (final item in annual.finished) _completion(item),
-          ],
+        Container(
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: archiveSurface,
+            border: Border.all(color: archiveLine),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ArchiveAuroraHeader(
+                title: '$goalYear 年阅读回顾',
+                subtitle:
+                    '${annual.readingDays} 天 · ${_duration(annual.seconds)} · 最长连续 ${annual.longestStreak} 天',
+              ),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (annual.finished.isEmpty)
+                      const Text(
+                        '这一年还没有读完的书。',
+                        style: TextStyle(color: archiveMuted),
+                      ),
+                    for (final item in annual.finished) _completion(item),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );

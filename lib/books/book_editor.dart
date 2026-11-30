@@ -275,6 +275,7 @@ class _BookEditorState extends State<_BookEditor> {
     child: TextFormField(
       key: ValueKey('book-${field.name}'),
       controller: _fields[field],
+      autofocus: !widget.mobile && field == _Field.title,
       minLines: multiline ? 2 : 1,
       maxLines: multiline ? 5 : 1,
       keyboardType: number ? TextInputType.number : null,

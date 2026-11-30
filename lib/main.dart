@@ -23,6 +23,7 @@ import 'games/game_lookup.dart';
 import 'games/game_store.dart';
 import 'poster_shelf.dart';
 import 'library.dart';
+import 'library_bento.dart';
 import 'mobile_library.dart';
 import 'screen/poster_lookup.dart';
 import 'screen/screen_shelf.dart';
@@ -597,6 +598,84 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
     );
   }
 
+  List<ActiveSpotlight> _activeSpotlights() {
+    final spotlights = <ActiveSpotlight>[];
+    final timer = _books.activeTimer;
+    final books = _books.books(includeCovers: false);
+    if (timer != null) {
+      final timed = books.where((b) => b.id == timer.bookId).firstOrNull;
+      final entry = _entries.where((e) => e.id == timer.bookId).firstOrNull;
+      if (timed != null && entry != null) {
+        final p = _books.progress(timed.id);
+        spotlights.add(
+          ActiveSpotlight(
+            entry: entry,
+            badge: timer.running ? '阅读计时中' : '计时已暂停',
+            subtitle: [
+              if (timed.author.isNotEmpty) timed.author,
+              if (p.fraction != null) '已读 ${(p.fraction! * 100).round()}%',
+            ].join(' · '),
+            progress: p.fraction,
+            highlighted: true,
+          ),
+        );
+      }
+    } else {
+      for (final b in books.where((b) => b.status == BookStatus.reading)) {
+        final p = _books.progress(b.id);
+        if (p.count == 0) continue;
+        final entry = _entries.where((e) => e.id == b.id).firstOrNull;
+        if (entry != null) {
+          spotlights.add(
+            ActiveSpotlight(
+              entry: entry,
+              badge: '正在读',
+              subtitle: [
+                if (b.author.isNotEmpty) b.author,
+                if (p.fraction != null) '已读 ${(p.fraction! * 100).round()}%',
+              ].join(' · '),
+              progress: p.fraction,
+              highlighted: true,
+            ),
+          );
+          break;
+        }
+      }
+    }
+    for (final entry in _entries) {
+      if (entry.medium == Medium.screen &&
+          _screenDetails[entry.id]?.status == WatchStatus.watching) {
+        final info = _screenDetails[entry.id]!;
+        spotlights.add(
+          ActiveSpotlight(
+            entry: entry,
+            badge: '正在看',
+            subtitle: info.caption,
+            progress: info.kind == ScreenKind.tv && info.total > 0
+                ? info.seen / info.total
+                : null,
+          ),
+        );
+        break;
+      }
+    }
+    for (final entry in _entries) {
+      if (entry.medium == Medium.game &&
+          _gameRuns[entry.id]?.status == PlayStatus.playing) {
+        final run = _gameRuns[entry.id]!;
+        spotlights.add(
+          ActiveSpotlight(
+            entry: entry,
+            badge: '正在玩',
+            subtitle: run.caption,
+          ),
+        );
+        break;
+      }
+    }
+    return spotlights;
+  }
+
   @override
   Widget build(BuildContext context) {
     if (widget._isWidgetShelf) {
@@ -651,6 +730,7 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
             onEdit: _edit,
           )
         : null;
+    final spotlights = _filter == null ? _activeSpotlights() : const <ActiveSpotlight>[];
     return BookOverlayHost(
       store: _books,
       onChange: _refresh,
@@ -660,6 +740,7 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
         child: _mobile
             ? MobileLibrary(
                 shelf: shelf,
+                spotlights: spotlights,
                 entries: _entries,
                 filter: _filter,
                 onFilter: _select,
@@ -671,6 +752,7 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
                   child: LayoutBuilder(
                     builder: (context, constraints) => DesktopLibrary(
                       shelf: shelf,
+                      spotlights: spotlights,
                       onFindBook:
                           _filter != Medium.book ||
                               _entries.every((e) => e.medium != Medium.book)

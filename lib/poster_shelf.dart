@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'archive_motion.dart';
 import 'archive_style.dart';
 import 'library.dart';
 
@@ -366,13 +367,18 @@ class _PosterShelfState extends State<PosterShelf> {
                       id: entry.id,
                       seen: _seen,
                       index: index,
-                      child: InkWell(
-                        onTap: () => widget.onEdit(context, entry),
-                        child: PosterTile(
-                          medium: entry.medium,
-                          workId: entry.id,
-                          title: entry.title,
-                          caption: widget.caption(entry.id),
+                      child: Builder(
+                        builder: (anchor) => ArchiveTiltPlate(
+                          enableTilt: !mobile,
+                          focusColor: entry.medium.tint,
+                          onTap: () => widget.onEdit(anchor, entry),
+                          child: PosterTile(
+                            medium: entry.medium,
+                            workId: entry.id,
+                            heroTag: 'work-cover-${entry.id}',
+                            title: entry.title,
+                            caption: widget.caption(entry.id),
+                          ),
                         ),
                       ),
                     );

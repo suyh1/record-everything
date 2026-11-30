@@ -1,5 +1,7 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../archive_motion.dart';
 import '../archive_style.dart';
 import '../library.dart';
 import 'book_catalog.dart';
@@ -188,78 +190,122 @@ class _BookShelfState extends State<BookShelf> {
     final draft = {...filters};
     var sort = order;
     var reversed = reverseOrder;
-    final apply = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, refresh) => AlertDialog(
-          title: const Text('筛选与排序'),
-          scrollable: true,
-          content: SizedBox(
-            width: 360,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<_Order>(
-                  initialValue: sort,
-                  decoration: const InputDecoration(labelText: '排序'),
-                  isExpanded: true,
-                  items: [
-                    for (final value in _Order.values)
-                      DropdownMenuItem(value: value, child: Text(value.label)),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) sort = v;
-                  },
-                ),
-                SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('反向排列'),
-                  value: reversed,
-                  onChanged: (value) => refresh(() => reversed = value),
-                ),
-                for (final group in BookFacet.values)
-                  if (options[group]!.isNotEmpty)
-                    DropdownButtonFormField<String>(
-                      key: ValueKey('${group.name}-${draft[group]}'),
-                      initialValue: draft[group] ?? '',
-                      isExpanded: true,
-                      decoration: InputDecoration(labelText: group.label),
-                      items: [
-                        const DropdownMenuItem(value: '', child: Text('全部')),
-                        for (final name in options[group]!)
-                          DropdownMenuItem(
-                            value: name,
-                            child: Text(name, overflow: TextOverflow.ellipsis),
-                          ),
-                      ],
-                      onChanged: (v) => refresh(() {
-                        if (v == null || v.isEmpty) {
-                          draft.remove(group);
-                        } else {
-                          draft[group] = v;
-                        }
-                      }),
-                    ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => refresh(draft.clear),
-              child: const Text('清除筛选'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('应用'),
-            ),
+    Widget buildFields(StateSetter refresh) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        DropdownButtonFormField<_Order>(
+          initialValue: sort,
+          decoration: const InputDecoration(labelText: '排序'),
+          isExpanded: true,
+          items: [
+            for (final value in _Order.values)
+              DropdownMenuItem(value: value, child: Text(value.label)),
           ],
+          onChanged: (v) {
+            if (v != null) sort = v;
+          },
         ),
-      ),
+        SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('反向排列'),
+          value: reversed,
+          onChanged: (value) => refresh(() => reversed = value),
+        ),
+        for (final group in BookFacet.values)
+          if (options[group]!.isNotEmpty)
+            DropdownButtonFormField<String>(
+              key: ValueKey('${group.name}-${draft[group]}'),
+              initialValue: draft[group] ?? '',
+              isExpanded: true,
+              decoration: InputDecoration(labelText: group.label),
+              items: [
+                const DropdownMenuItem(value: '', child: Text('全部')),
+                for (final name in options[group]!)
+                  DropdownMenuItem(
+                    value: name,
+                    child: Text(name, overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: (v) => refresh(() {
+                if (v == null || v.isEmpty) {
+                  draft.remove(group);
+                } else {
+                  draft[group] = v;
+                }
+              }),
+            ),
+      ],
     );
+    final apply = widget.mobile
+        ? await showArchiveAnchoredSheet<bool>(
+            context: context,
+            initialSize: .65,
+            builder: (ctx, controller) => StatefulBuilder(
+              builder: (ctx, refresh) => SingleChildScrollView(
+                controller: controller,
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      '筛选与排序',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    buildFields(refresh),
+                    const SizedBox(height: 16),
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        TextButton(
+                          onPressed: () => refresh(draft.clear),
+                          child: const Text('清除筛选'),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx, false),
+                          child: const Text('取消'),
+                        ),
+                        FilledButton(
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: const Text('应用'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          )
+        : await showDialog<bool>(
+            context: context,
+            builder: (ctx) => StatefulBuilder(
+              builder: (ctx, refresh) => AlertDialog(
+                title: const Text('筛选与排序'),
+                scrollable: true,
+                content: SizedBox(width: 360, child: buildFields(refresh)),
+                actions: [
+                  TextButton(
+                    onPressed: () => refresh(draft.clear),
+                    child: const Text('清除筛选'),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx, false),
+                    child: const Text('取消'),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: const Text('应用'),
+                  ),
+                ],
+              ),
+            ),
+          );
     if (apply == true && mounted) {
       setState(() {
         filters
@@ -298,6 +344,7 @@ class _BookShelfState extends State<BookShelf> {
             progress: progressFor(book),
             onOpen: () => detail(book.id),
             tiled: grid,
+            mobile: widget.mobile,
           );
           return grid
               ? ArchiveListEntrance(
@@ -457,26 +504,40 @@ class _BookShelfState extends State<BookShelf> {
                           Row(
                             children: [
                               Expanded(
-                                child: TextField(
-                                  controller: search,
-                                  focusNode: widget.searchFocus,
-                                  onChanged: (_) => setState(() {}),
-                                  decoration: InputDecoration(
-                                    labelText: '搜索书架',
-                                    hintText: '书名、作者、ISBN 或标签',
-                                    prefixIcon: const Icon(Icons.search),
-                                    suffixIcon: search.text.isEmpty
-                                        ? null
-                                        : IconButton(
-                                            tooltip: '清除搜索',
-                                            icon: const Icon(Icons.close),
-                                            onPressed: () {
-                                              search.clear();
-                                              setState(() {});
-                                            },
-                                          ),
-                                    border: const OutlineInputBorder(),
-                                    isDense: true,
+                                child: CallbackShortcuts(
+                                  bindings: {
+                                    const SingleActivator(
+                                      LogicalKeyboardKey.escape,
+                                    ): () {
+                                      if (search.text.isNotEmpty) {
+                                        search.clear();
+                                        setState(() {});
+                                      } else {
+                                        widget.searchFocus?.unfocus();
+                                      }
+                                    },
+                                  },
+                                  child: TextField(
+                                    controller: search,
+                                    focusNode: widget.searchFocus,
+                                    onChanged: (_) => setState(() {}),
+                                    decoration: InputDecoration(
+                                      labelText: '搜索书架',
+                                      hintText: '书名、作者、ISBN 或标签',
+                                      prefixIcon: const Icon(Icons.search),
+                                      suffixIcon: search.text.isEmpty
+                                          ? null
+                                          : IconButton(
+                                              tooltip: '清除搜索',
+                                              icon: const Icon(Icons.close),
+                                              onPressed: () {
+                                                search.clear();
+                                                setState(() {});
+                                              },
+                                            ),
+                                      border: const OutlineInputBorder(),
+                                      isDense: true,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -645,49 +706,63 @@ class _ReadingCard extends StatelessWidget {
   final DateTime? lastRead;
   final VoidCallback onOpen, onStart, onCheckIn;
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: archiveInk,
-      borderRadius: BorderRadius.circular(14),
-    ),
-    child: Padding(
-      padding: EdgeInsets.all(wide ? 24 : 18),
-      child: Row(
-        children: [
-          SizedBox(
-            width: wide ? 90 : 74,
-            child: PortraitPoster(medium: Medium.book, workId: book.id),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  timer == null ? '继续阅读' : (timer!.running ? '阅读计时中' : '计时已暂停'),
-                  style: const TextStyle(
-                    color: Color(0xffe3c7af),
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                  ),
-                ),
-                TextButton(
-                  onPressed: onOpen,
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    alignment: Alignment.centerLeft,
-                    foregroundColor: Colors.white,
-                  ),
-                  child: Text(
-                    book.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+  Widget build(BuildContext context) => ArchiveGlowFrame(
+    active: timer != null || progress.count > 0,
+    accent: timer != null ? const Color(0xffee7a5c) : const Color(0xffd9a78b),
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: archiveInk,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Padding(
+        padding: EdgeInsets.all(wide ? 24 : 18),
+        child: Row(
+          children: [
+            SizedBox(
+              width: wide ? 90 : 74,
+              child: PortraitPoster(medium: Medium.book, workId: book.id),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    timer == null
+                        ? '继续阅读'
+                        : (timer!.running ? '阅读计时中' : '计时已暂停'),
                     style: const TextStyle(
-                      fontSize: 21,
-                      fontWeight: FontWeight.w700,
+                      color: Color(0xffe3c7af),
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
                     ),
                   ),
-                ),
+                  TextButton(
+                    onPressed: onOpen,
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      alignment: Alignment.centerLeft,
+                      foregroundColor: Colors.white,
+                    ),
+                    child: wide
+                        ? ArchiveMarquee(
+                            text: book.title,
+                            style: const TextStyle(
+                              fontSize: 21,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Text(
+                            book.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 21,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                  ),
                 Text(
                   [
                     if (book.author.isNotEmpty) book.author,
@@ -748,6 +823,7 @@ class _ReadingCard extends StatelessWidget {
           ],
         ],
       ),
+    ),
     ),
   );
 }
@@ -893,11 +969,13 @@ class _BookTile extends StatelessWidget {
     required this.progress,
     required this.onOpen,
     required this.tiled,
+    required this.mobile,
   });
   final Book book;
   final ReadingProgress progress;
   final VoidCallback onOpen;
   final bool tiled;
+  final bool mobile;
   @override
   Widget build(BuildContext context) {
     final details = Column(
@@ -923,7 +1001,11 @@ class _BookTile extends StatelessWidget {
         const SizedBox(height: 3),
         Text(
           '${book.status.label} · ${_position(book, progress)}',
-          style: const TextStyle(color: archiveMuted, fontSize: 13),
+          style: const TextStyle(
+            color: archiveMuted,
+            fontSize: 13,
+            fontFeatures: archiveTabularFigures,
+          ),
         ),
         if (progress.fraction != null && progress.count > 0)
           Padding(
@@ -937,36 +1019,46 @@ class _BookTile extends StatelessWidget {
           ),
       ],
     );
+    if (tiled) {
+      return ArchiveTiltPlate(
+        enableTilt: !mobile,
+        focusColor: Medium.book.tint,
+        onTap: onOpen,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PortraitPoster(
+              medium: Medium.book,
+              workId: book.id,
+              heroTag: 'work-cover-${book.id}',
+            ),
+            const SizedBox(height: 8),
+            details,
+          ],
+        ),
+      );
+    }
     return InkWell(
       onTap: onOpen,
-      child: tiled
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                PortraitPoster(medium: Medium.book, workId: book.id),
-                const SizedBox(height: 8),
-                details,
-              ],
-            )
-          : Container(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              decoration: const BoxDecoration(
-                border: Border(bottom: BorderSide(color: archiveLine)),
-              ),
-              child: Row(
-                children: [
-                  CatalogThumbnail(medium: Medium.book, workId: book.id),
-                  const SizedBox(width: 12),
-                  Expanded(child: details),
-                  const SizedBox(width: 8),
-                  const Icon(
-                    Icons.north_east_rounded,
-                    color: archiveMuted,
-                    size: 18,
-                  ),
-                ],
-              ),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: archiveLine)),
+        ),
+        child: Row(
+          children: [
+            CatalogThumbnail(medium: Medium.book, workId: book.id),
+            const SizedBox(width: 12),
+            Expanded(child: details),
+            const SizedBox(width: 8),
+            const Icon(
+              Icons.north_east_rounded,
+              color: archiveMuted,
+              size: 18,
             ),
+          ],
+        ),
+      ),
     );
   }
 }

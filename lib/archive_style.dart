@@ -225,35 +225,48 @@ class CatalogThumbnail extends StatelessWidget {
 }
 
 class PortraitPoster extends StatelessWidget {
-  const PortraitPoster({super.key, required this.medium, this.workId});
+  const PortraitPoster({
+    super.key,
+    required this.medium,
+    this.workId,
+    this.heroTag,
+  });
   final Medium medium;
   final int? workId;
+  final Object? heroTag;
 
   @override
-  Widget build(BuildContext context) => AspectRatio(
-    aspectRatio: 2 / 3,
-    child: DecoratedBox(
-      position: DecorationPosition.foreground,
-      decoration: BoxDecoration(
-        border: Border.all(
-          color: archiveInk.withValues(alpha: .09),
-          width: .75,
+  Widget build(BuildContext context) {
+    final plate = AspectRatio(
+      aspectRatio: 2 / 3,
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          border: Border.all(
+            color: archiveInk.withValues(alpha: .09),
+            width: .75,
+          ),
         ),
-      ),
-      child: ColoredBox(
-        color: medium.tint,
-        child: LayoutBuilder(
-          builder: (context, box) => MediaArtwork(
-            medium: medium,
-            workId: workId,
-            fit: BoxFit.cover,
-            cacheHeight:
-                (box.maxHeight * MediaQuery.devicePixelRatioOf(context)).ceil(),
+        child: ColoredBox(
+          color: medium.tint,
+          child: LayoutBuilder(
+            builder: (context, box) => MediaArtwork(
+              medium: medium,
+              workId: workId,
+              fit: BoxFit.cover,
+              cacheHeight:
+                  (box.maxHeight * MediaQuery.devicePixelRatioOf(context))
+                      .ceil(),
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+    if (heroTag == null || MediaQuery.disableAnimationsOf(context)) {
+      return plate;
+    }
+    return Hero(tag: heroTag!, child: plate);
+  }
 }
 
 class PosterTile extends StatelessWidget {
@@ -261,18 +274,20 @@ class PosterTile extends StatelessWidget {
     super.key,
     required this.medium,
     this.workId,
+    this.heroTag,
     required this.title,
     this.caption = '',
   });
   final Medium medium;
   final int? workId;
+  final Object? heroTag;
   final String title, caption;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      PortraitPoster(medium: medium, workId: workId),
+      PortraitPoster(medium: medium, workId: workId, heroTag: heroTag),
       const SizedBox(height: 8),
       Text(
         title,

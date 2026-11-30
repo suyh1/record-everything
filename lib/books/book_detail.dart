@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sqlite3/sqlite3.dart' show SqliteException;
 
+import '../archive_motion.dart';
 import '../archive_style.dart';
 import '../artwork_detail_page.dart';
 import '../library.dart';
@@ -466,6 +467,7 @@ class _BookDetailState extends State<_BookDetail> {
       title: book.title,
       pageTitle: '书籍详情',
       cover: _cover,
+      heroTag: 'work-cover-$id',
       mobile: mobile,
       content: content,
       scrollKey: PageStorageKey('book-reading-$id'),

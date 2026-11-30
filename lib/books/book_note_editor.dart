@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../archive_motion.dart';
 import 'book_note_store.dart';
 
 Future<bool?> showBookNoteEditor(
@@ -15,7 +16,7 @@ Future<bool?> showBookNoteEditor(
   final platform = Theme.of(context).platform;
   final mobile =
       platform == TargetPlatform.iOS || platform == TargetPlatform.android;
-  final editor = _Editor(
+  Widget buildEditor([ScrollController? controller]) => _Editor(
     store: store,
     bookId: bookId,
     lockBook: lockBook,
@@ -23,17 +24,16 @@ Future<bool?> showBookNoteEditor(
     note: note,
     initialBody: initialBody,
     mobile: mobile,
+    scrollController: controller,
   );
   if (mobile) {
-    return showModalBottomSheet<bool>(
+    return showArchiveAnchoredSheet<bool>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (_) => editor,
+      initialSize: .68,
+      builder: (_, controller) => buildEditor(controller),
     );
   }
-  return showDialog<bool>(context: context, builder: (_) => editor);
+  return showDialog<bool>(context: context, builder: (_) => buildEditor());
 }
 
 class _Editor extends StatefulWidget {
@@ -45,6 +45,7 @@ class _Editor extends StatefulWidget {
     required this.note,
     required this.initialBody,
     required this.mobile,
+    this.scrollController,
   });
   final BookNotes store;
   final int? bookId;
@@ -53,6 +54,7 @@ class _Editor extends StatefulWidget {
   final BookNote? note;
   final String initialBody;
   final bool mobile;
+  final ScrollController? scrollController;
   @override
   State<_Editor> createState() => _EditorState();
 }
@@ -254,28 +256,21 @@ class _EditorState extends State<_Editor> {
       FilledButton(onPressed: save, child: const Text('保存')),
     ];
     if (widget.mobile) {
-      return Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: SafeArea(
-          top: false,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                DefaultTextStyle(
-                  style: Theme.of(context).textTheme.headlineSmall!,
-                  child: title,
-                ),
-                content,
-                const SizedBox(height: 12),
-                OverflowBar(children: actions),
-              ],
+      return SingleChildScrollView(
+        controller: widget.scrollController,
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DefaultTextStyle(
+              style: Theme.of(context).textTheme.headlineSmall!,
+              child: title,
             ),
-          ),
+            content,
+            const SizedBox(height: 12),
+            OverflowBar(children: actions),
+          ],
         ),
       );
     }

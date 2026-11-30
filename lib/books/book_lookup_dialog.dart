@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../archive_motion.dart';
 import '../archive_style.dart';
 import 'book_lookup.dart';
 
@@ -228,6 +229,45 @@ class _LookupDialogState extends State<_LookupDialog> {
                       icon: const Icon(Icons.search),
                       label: Text(_busy ? '正在查询…' : '查询'),
                     ),
+                    if (_busy && _matches.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Column(
+                          children: [
+                            for (var row = 0; row < 3; row++)
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 8),
+                                child: Row(
+                                  children: [
+                                    ArchiveSkeleton(
+                                      width: 40,
+                                      height: 56,
+                                      radius: 2,
+                                    ),
+                                    SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          ArchiveSkeleton(
+                                            width: 160,
+                                            height: 15,
+                                          ),
+                                          SizedBox(height: 8),
+                                          ArchiveSkeleton(
+                                            width: 110,
+                                            height: 12,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                     if (_status != null)
                       Semantics(
                         liveRegion: true,

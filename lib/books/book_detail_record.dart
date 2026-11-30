@@ -9,33 +9,20 @@ Future<bool?> _showRecordForm(
   ReadingTimer? timer, {
   required bool finish,
 }) {
-  final form = _RecordForm(
+  Widget buildForm([ScrollController? controller]) => _RecordForm(
     store: store,
     book: book,
     round: round,
     existing: existing,
     timer: timer,
     quickFinish: finish,
+    scrollController: controller,
   );
   if (_touch(context)) {
-    return showModalBottomSheet<bool>(
+    return showArchiveAnchoredSheet<bool>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: archivePaper,
-      showDragHandle: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-        child: SafeArea(
-          top: false,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(ctx).height * .85,
-            ),
-            child: form,
-          ),
-        ),
-      ),
+      initialSize: finish ? .45 : .68,
+      builder: (_, controller) => buildForm(controller),
     );
   }
   return showDialog<bool>(
@@ -44,7 +31,7 @@ Future<bool?> _showRecordForm(
       backgroundColor: archivePaper,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 500),
-        child: form,
+        child: buildForm(),
       ),
     ),
   );
@@ -58,6 +45,7 @@ class _RecordForm extends StatefulWidget {
     this.existing,
     this.timer,
     required this.quickFinish,
+    this.scrollController,
   });
   final BookStore store;
   final Book book;
@@ -65,6 +53,7 @@ class _RecordForm extends StatefulWidget {
   final ReadingRecord? existing;
   final ReadingTimer? timer;
   final bool quickFinish;
+  final ScrollController? scrollController;
   @override
   State<_RecordForm> createState() => _RecordFormState();
 }
@@ -282,9 +271,15 @@ class _RecordFormState extends State<_RecordForm> {
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyS, control: true): save,
         const SingleActivator(LogicalKeyboardKey.keyS, meta: true): save,
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            Navigator.pop(context, false),
       },
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+      child: Focus(
+        autofocus: !_touch(context),
+        skipTraversal: true,
+        child: SingleChildScrollView(
+          controller: widget.scrollController,
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
@@ -403,6 +398,7 @@ class _RecordFormState extends State<_RecordForm> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

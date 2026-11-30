@@ -1,13 +1,16 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'archive_motion.dart';
 import 'archive_style.dart';
 import 'library.dart';
+import 'library_bento.dart';
 
 class DesktopLibrary extends StatefulWidget {
   const DesktopLibrary({
     super.key,
     this.shelf,
+    this.spotlights = const [],
     this.onFindBook,
     required this.onSettings,
     required this.entries,
@@ -18,6 +21,7 @@ class DesktopLibrary extends StatefulWidget {
   });
 
   final Widget? shelf;
+  final List<ActiveSpotlight> spotlights;
   final VoidCallback? onFindBook;
   final VoidCallback onSettings;
   final List<Entry> entries;
@@ -76,6 +80,22 @@ class _DesktopLibraryState extends State<DesktopLibrary> {
         },
         const SingleActivator(LogicalKeyboardKey.keyN, meta: true): _add,
         const SingleActivator(LogicalKeyboardKey.keyN, control: true): _add,
+        const SingleActivator(LogicalKeyboardKey.digit1, meta: true): () =>
+            widget.onFilter(null),
+        const SingleActivator(LogicalKeyboardKey.digit1, control: true): () =>
+            widget.onFilter(null),
+        const SingleActivator(LogicalKeyboardKey.digit2, meta: true): () =>
+            widget.onFilter(Medium.book),
+        const SingleActivator(LogicalKeyboardKey.digit2, control: true): () =>
+            widget.onFilter(Medium.book),
+        const SingleActivator(LogicalKeyboardKey.digit3, meta: true): () =>
+            widget.onFilter(Medium.screen),
+        const SingleActivator(LogicalKeyboardKey.digit3, control: true): () =>
+            widget.onFilter(Medium.screen),
+        const SingleActivator(LogicalKeyboardKey.digit4, meta: true): () =>
+            widget.onFilter(Medium.game),
+        const SingleActivator(LogicalKeyboardKey.digit4, control: true): () =>
+            widget.onFilter(Medium.game),
       },
       child: Focus(
         autofocus: true,
@@ -144,14 +164,29 @@ class _DesktopLibraryState extends State<DesktopLibrary> {
                 20,
               ),
               sliver: SliverToBoxAdapter(
-                child: _CatalogIntro(
-                  category: category,
-                  count: entries.length,
-                  asList: _asList,
-                  onListChanged: (value) => setState(() => _asList = value),
-                  onClear: category == null
-                      ? null
-                      : () => widget.onFilter(null),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _CatalogIntro(
+                      category: category,
+                      count: entries.length,
+                      asList: _asList,
+                      onListChanged: (value) => setState(() => _asList = value),
+                      onClear: category == null
+                          ? null
+                          : () => widget.onFilter(null),
+                    ),
+                    if (category == null && widget.spotlights.isNotEmpty) ...[
+                      const SizedBox(height: 16),
+                      LibraryBento(
+                        items: widget.spotlights,
+                        entries: widget.entries,
+                        mobile: false,
+                        onOpen: (anchor, entry) => widget.onEdit(anchor, entry),
+                        onFilter: widget.onFilter,
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
@@ -577,7 +612,7 @@ class _CatalogIntro extends StatelessWidget {
   }
 }
 
-class _Cover extends StatefulWidget {
+class _Cover extends StatelessWidget {
   const _Cover({
     super.key,
     required this.medium,
@@ -589,79 +624,33 @@ class _Cover extends StatefulWidget {
   final ValueChanged<BuildContext> onOpen;
 
   @override
-  State<_Cover> createState() => _CoverState();
-}
-
-class _CoverState extends State<_Cover> {
-  bool _hovered = false;
-  bool _focused = false;
-
-  @override
   Widget build(BuildContext context) {
-    final entry = widget.entry;
-    final active = _hovered || _focused;
-    final reduced = MediaQuery.disableAnimationsOf(context);
-    final title = entry?.title ?? '添加${widget.medium.label}';
-    final action = entry == null ? title : '打开${entry.medium.label}，$title';
+    final title = entry?.title ?? '添加${medium.label}';
+    final action = entry == null ? title : '打开${entry!.medium.label}，$title';
     return Semantics(
       button: true,
       label: action,
       value: entry?.note,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: () => widget.onOpen(context),
-          onHover: (value) => setState(() => _hovered = value),
-          onFocusChange: (value) => setState(() => _focused = value),
-          hoverColor: Colors.transparent,
-          focusColor: widget.medium.tint,
-          borderRadius: BorderRadius.circular(8),
+      child: Builder(
+        builder: (anchor) => ArchiveTiltPlate(
+          onTap: () => onOpen(anchor),
+          focusColor: medium.tint,
+          borderRadius: BorderRadius.circular(4),
           child: ExcludeSemantics(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TweenAnimationBuilder<double>(
-                  tween: Tween(end: active && !reduced ? 1.0 : 0.0),
-                  duration: reduced
-                      ? Duration.zero
-                      : const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                  builder: (context, t, child) {
-                    final transform = Matrix4.identity()
-                      ..setEntry(3, 2, .001)
-                      ..translateByDouble(0, -4 * t, 0, 1)
-                      ..rotateY(-.045 * t)
-                      ..scaleByDouble(1 + .014 * t, 1 + .014 * t, 1, 1);
-                    return Transform(
-                      alignment: Alignment.centerLeft,
-                      transform: transform,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(8),
-                          boxShadow: [
-                            if (t > 0)
-                              BoxShadow(
-                                color: archiveInk.withValues(alpha: .14 * t),
-                                blurRadius: 14 * t,
-                                offset: Offset(0, 5 * t),
-                              ),
-                          ],
-                        ),
-                        child: child,
-                      ),
-                    );
-                  },
-                  child: PosterTile(
-                    medium: widget.medium,
-                    workId: entry?.id,
-                    title: title,
-                    caption: entry?.medium.label ?? '',
-                  ),
+                PosterTile(
+                  medium: medium,
+                  workId: entry?.id,
+                  heroTag: entry == null ? null : 'work-cover-${entry!.id}',
+                  title: title,
+                  caption: entry?.medium.label ?? '',
                 ),
-                if (entry != null && entry.note.isNotEmpty) ...[
+                if (entry != null && entry!.note.isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Text(
-                    entry.note,
+                    entry!.note,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(

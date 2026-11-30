@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../archive_motion.dart';
 import '../archive_style.dart';
 import '../archive_settings.dart';
 import 'poster_lookup.dart';
@@ -251,7 +252,31 @@ class _PosterPickerState extends State<PosterPicker> {
               ],
             ),
           ),
-          if (_matches.isEmpty)
+          if (_matches.isEmpty && _pending > 0 && term.isNotEmpty)
+            SliverList.separated(
+              itemCount: 4,
+              separatorBuilder: (_, _) => const Divider(height: 1),
+              itemBuilder: (_, _) => const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 2, vertical: 10),
+                child: Row(
+                  children: [
+                    ArchiveSkeleton(width: 40, height: 60, radius: 2),
+                    SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ArchiveSkeleton(width: 170, height: 16),
+                          SizedBox(height: 8),
+                          ArchiveSkeleton(width: 110, height: 12),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else if (_matches.isEmpty)
             SliverFillRemaining(
               hasScrollBody: false,
               child: Center(

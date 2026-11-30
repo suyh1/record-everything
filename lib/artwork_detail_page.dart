@@ -17,6 +17,7 @@ class ArtworkDetailPage extends StatelessWidget {
     required this.actions,
     required this.content,
     this.backdrop,
+    this.heroTag,
     this.maxWidth = 1120,
     this.scrollKey,
   });
@@ -26,6 +27,7 @@ class ArtworkDetailPage extends StatelessWidget {
   final Uint8List? cover;
   final bool mobile;
   final ImageProvider? backdrop;
+  final Object? heroTag;
   final List<Widget> actions;
   final List<Widget> Function(double width) content;
   final double maxWidth;
@@ -54,37 +56,46 @@ class ArtworkDetailPage extends StatelessWidget {
     ),
   );
 
-  Widget _portrait(ImageInfo? artwork, double available, bool immersive) {
+  Widget _portrait(
+    BuildContext context,
+    ImageInfo? artwork,
+    double available,
+    bool immersive,
+  ) {
     final width = (available * .34).clamp(76.0, mobile ? 124.0 : 150.0);
+    Widget plate = Container(
+      width: width,
+      height: width * 1.5,
+      decoration: BoxDecoration(
+        color: immersive ? Colors.black26 : medium.tint,
+        boxShadow: immersive
+            ? const [
+                BoxShadow(
+                  color: Color(0x66000000),
+                  blurRadius: 22,
+                  offset: Offset(0, 10),
+                ),
+              ]
+            : null,
+      ),
+      foregroundDecoration: BoxDecoration(
+        border: Border.all(
+          color: immersive
+              ? Colors.white.withValues(alpha: .22)
+              : archiveInk.withValues(alpha: .10),
+          width: .75,
+        ),
+      ),
+      child: artwork == null
+          ? MediaArtwork(medium: medium)
+          : RawImage(image: artwork.image, fit: BoxFit.contain),
+    );
+    if (heroTag != null && !MediaQuery.disableAnimationsOf(context)) {
+      plate = Hero(tag: heroTag!, child: plate);
+    }
     return Row(
       children: [
-        Container(
-          width: width,
-          height: width * 1.5,
-          decoration: BoxDecoration(
-            color: immersive ? Colors.black26 : medium.tint,
-            boxShadow: immersive
-                ? const [
-                    BoxShadow(
-                      color: Color(0x66000000),
-                      blurRadius: 22,
-                      offset: Offset(0, 10),
-                    ),
-                  ]
-                : null,
-          ),
-          foregroundDecoration: BoxDecoration(
-            border: Border.all(
-              color: immersive
-                  ? Colors.white.withValues(alpha: .22)
-                  : archiveInk.withValues(alpha: .10),
-              width: .75,
-            ),
-          ),
-          child: artwork == null
-              ? MediaArtwork(medium: medium)
-              : RawImage(image: artwork.image, fit: BoxFit.contain),
-        ),
+        plate,
         SizedBox(width: mobile ? 16 : 24),
         Expanded(child: _title(immersive)),
       ],
@@ -108,11 +119,22 @@ class ArtworkDetailPage extends StatelessWidget {
       children: [
         ColoredBox(color: immersive ? Colors.black : archivePaper),
         if (immersive)
-          ArtworkBackdrop(
-            image: background?.image,
-            medium: medium,
-            loading: loading,
-          ),
+          !showCover &&
+                  heroTag != null &&
+                  !MediaQuery.disableAnimationsOf(context)
+              ? Hero(
+                  tag: heroTag!,
+                  child: ArtworkBackdrop(
+                    image: background?.image,
+                    medium: medium,
+                    loading: loading,
+                  ),
+                )
+              : ArtworkBackdrop(
+                  image: background?.image,
+                  medium: medium,
+                  loading: loading,
+                ),
         Scaffold(
           backgroundColor: Colors.transparent,
           appBar: AppBar(
@@ -154,7 +176,12 @@ class ArtworkDetailPage extends StatelessWidget {
                                     : 0,
                               ),
                               child: showCover
-                                  ? _portrait(portrait, available, immersive)
+                                  ? _portrait(
+                                      context,
+                                      portrait,
+                                      available,
+                                      immersive,
+                                    )
                                   : _title(immersive),
                             ),
                           ),

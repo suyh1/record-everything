@@ -225,6 +225,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
       title: entry.title,
       pageTitle: '游戏详情',
       cover: detail.cover,
+      heroTag: 'work-cover-${entry.id}',
       mobile: widget.mobile,
       maxWidth: 1080,
       backdrop: sourceArt == null ? null : NetworkImage(sourceArt.toString()),
