@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../archive_style.dart';
 import '../artwork_detail_page.dart';
 import '../library.dart';
 import 'game_store.dart';
@@ -80,7 +79,6 @@ class _GameDetailPageState extends State<GameDetailPage> {
               if (subject.kind.isNotEmpty) subject.kind,
               'Bangumi #${subject.id}',
             ].join(' · '),
-            style: const TextStyle(color: archiveMuted),
           ),
           for (final (label, key) in [
             ('支持平台', '平台'),
@@ -96,7 +94,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
         ],
         if (entry.note.isNotEmpty) ...[
           const SizedBox(height: 16),
-          Text('作品备注', style: Theme.of(context).textTheme.titleSmall),
+          const Text('作品备注', style: TextStyle(fontWeight: FontWeight.w600)),
           Text(entry.note),
         ],
         const SizedBox(height: 12),
@@ -112,14 +110,17 @@ class _GameDetailPageState extends State<GameDetailPage> {
     final play = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Divider(color: archiveInk),
+        const Divider(),
         const SizedBox(height: 6),
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 12,
           children: [
-            Text('游玩记录', style: Theme.of(context).textTheme.titleLarge),
+            const Text(
+              '游玩记录',
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+            ),
             Builder(
               builder: (anchor) => TextButton.icon(
                 icon: const Icon(Icons.add),
@@ -188,7 +189,10 @@ class _GameDetailPageState extends State<GameDetailPage> {
               if (subject != null && subject.summary.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 const Divider(),
-                Text('游戏简介', style: Theme.of(context).textTheme.titleMedium),
+                const Text(
+                  '游戏简介',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                ),
                 const SizedBox(height: 6),
                 Text(subject.summary),
               ],

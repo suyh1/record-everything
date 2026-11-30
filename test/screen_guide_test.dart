@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -32,6 +33,84 @@ const first = [
 const second = [EpisodeGuide(number: 1, title: '灯塔', overview: '远处的灯光。')];
 
 void main() {
+  testWidgets(
+    'desktop wheel scrolling accumulates, reverses and respects reduced motion',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1100, 700);
+      addTearDown(tester.view.reset);
+      final library = Library(sqlite3.openInMemory());
+      addTearDown(library.db.close);
+      final store = ScreenStore(library);
+      final id = store.save(
+        '海边',
+        '',
+        const ScreenInfo(kind: ScreenKind.movie),
+        null,
+      );
+      store.saveGuide(
+        id,
+        ScreenKind.movie,
+        20,
+        ScreenGuide(
+          title: '海边',
+          overview: List.filled(80, '镜头沿着海岸移动。').join('\n'),
+        ),
+      );
+      Future<void> open({bool reduced = false}) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Builder(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(disableAnimations: reduced),
+                child: ScreenDetailPage(
+                  entry: library.find(id)!,
+                  store: store,
+                  posters: PosterLookup(),
+                  mobile: false,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> wheel(double delta) async {
+        await tester.sendEventToBinding(
+          PointerScrollEvent(
+            position: const Offset(750, 320),
+            scrollDelta: Offset(0, delta),
+          ),
+        );
+        await tester.pump();
+      }
+
+      await open();
+      final position = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position;
+      await wheel(120);
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(position.pixels, inExclusiveRange(0, 120));
+      await wheel(120);
+      await tester.pumpAndSettle();
+      expect(position.pixels, 240);
+      await wheel(120);
+      await tester.pump(const Duration(milliseconds: 40));
+      final beforeReverse = position.pixels;
+      await wheel(-90);
+      await tester.pumpAndSettle();
+      expect(position.pixels, closeTo(beforeReverse - 90, .01));
+      await open(reduced: true);
+      final before = position.pixels;
+      await wheel(100);
+      expect(position.pixels, before + 100);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
   test(
     'Douban matches one subject with the right title, year, kind and season',
     () async {

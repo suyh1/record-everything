@@ -159,7 +159,8 @@ void main() {
         (edition.title, edition.author, edition.publisher, edition.isbn),
         ('中文版本', '刘慈欣', '科幻世界', '9787536692930'),
       );
-      expect(edition.cover, isNull);
+      expect(edition.cover?.path, '/b/isbn/9787536692930-L.jpg');
+      expect(edition.cover?.queryParameters['default'], 'false');
       expect(edition.pages, isNull);
       expect(matches.last.cover?.path, '/b/id/200-L.jpg');
     },

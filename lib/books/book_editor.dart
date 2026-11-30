@@ -90,6 +90,7 @@ class _BookEditorState extends State<_BookEditor> {
   late BookUnit _unit;
   Uint8List? _cover;
   Uri? _remoteCover;
+  Uri? _appliedCover;
   bool _loadingCover = false;
   String? _message;
 
@@ -136,6 +137,7 @@ class _BookEditorState extends State<_BookEditor> {
   int? _number(_Field field) => int.tryParse(_value(field));
 
   Future<void> _lookup({String? isbn}) async {
+    if (_loadingCover) return;
     final initial =
         isbn ??
         [
@@ -165,9 +167,14 @@ class _BookEditorState extends State<_BookEditor> {
       if (entry.value.isNotEmpty) _fields[entry.key]!.text = entry.value;
     }
     setState(() {
+      if (_appliedCover != null && _appliedCover != match.cover) {
+        _cover = null;
+        _appliedCover = null;
+      }
       _remoteCover = match.cover;
-      _message = '书目已填入，可核对后保存。';
+      _message = match.cover == null ? '书目已填入，此版本未提供封面。' : '书目已填入，可核对后保存。';
     });
+    if (_cover == null && match.cover != null) await _loadCover(remote: true);
   }
 
   Future<void> _scan() async {
@@ -179,23 +186,32 @@ class _BookEditorState extends State<_BookEditor> {
 
   Future<void> _loadCover({bool remote = false}) async {
     if (_loadingCover) return;
+    final url = remote ? _remoteCover : null;
     setState(() {
       _loadingCover = true;
-      _message = null;
+      _message = remote ? '正在获取书目封面…' : null;
     });
     try {
-      final bytes = remote
+      final bytes = url != null
           ? await resizeBookCover(
-              await fetchBookCover(_remoteCover!, request: widget.bookRequest),
+              await fetchBookCover(url, request: widget.bookRequest),
             )
           : await chooseBookCover();
-      if (mounted && bytes != null) setState(() => _cover = bytes);
-    } on FormatException catch (e) {
-      if (mounted) setState(() => _message = e.message);
-    } catch (_) {
+      if (mounted && bytes != null) {
+        setState(() {
+          _cover = bytes;
+          _appliedCover = url;
+          _message = remote ? '书目封面已就绪，保存后可离线查看。' : null;
+        });
+      }
+    } catch (e) {
       if (mounted) {
         setState(
-          () => _message = remote ? '书目封面获取失败，可以选择本地图片。' : '无法读取图片，请重新选择。',
+          () => _message = remote
+              ? '书目封面获取失败，可重试或先保存书目。'
+              : e is FormatException
+              ? e.message
+              : '无法读取图片，请重新选择。',
         );
       }
     } finally {
@@ -496,10 +512,15 @@ class _BookEditorState extends State<_BookEditor> {
                           TextButton(
                             onPressed: _loadingCover
                                 ? null
-                                : () => setState(() => _cover = null),
+                                : () => setState(() {
+                                    _cover = null;
+                                    _appliedCover = null;
+                                    _message = null;
+                                  }),
                             child: const Text('移除封面'),
                           ),
-                        if (_remoteCover != null)
+                        if (_remoteCover != null &&
+                            _remoteCover != _appliedCover)
                           TextButton(
                             onPressed: _loadingCover
                                 ? null

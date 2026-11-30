@@ -95,6 +95,9 @@ void main() {
       await tester.pumpAndSettle();
       await tap(find.text('在玩'));
       await tap(find.text('手写的标题'));
+      if (mobile) {
+        await tester.scrollUntilVisible(find.text('探索地下王国。'), 220);
+      }
       expect(find.text('探索地下王国。'), findsOneWidget);
       expect(calls.length, count);
     },

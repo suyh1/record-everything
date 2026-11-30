@@ -140,10 +140,7 @@ class _EpisodePanelState extends State<EpisodePanel> {
               '追剧进度',
               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 23),
             ),
-            Text(
-              '正片已看 ${info.seen} / ${info.total} 集',
-              style: const TextStyle(color: archiveMuted),
-            ),
+            Text('正片已看 ${info.seen} / ${info.total} 集'),
           ],
         ),
         const SizedBox(height: 10),
@@ -344,7 +341,9 @@ class _EpisodeRow extends StatelessWidget {
       onPressed: toggle,
       icon: Icon(
         watched ? Icons.check_circle : Icons.radio_button_unchecked,
-        color: watched ? archiveAccent : archiveMuted,
+        color: watched
+            ? Theme.of(context).colorScheme.primary
+            : Theme.of(context).colorScheme.onSurfaceVariant,
       ),
     ),
     title: Text(
@@ -379,7 +378,6 @@ Future<void> showEpisode(BuildContext context, EpisodeGuide e, int? season) =>
                   e.date,
                   e.runtime,
                 ].where((s) => s.isNotEmpty).join('　'),
-                style: const TextStyle(color: archiveMuted),
               ),
               if (e.image.isNotEmpty)
                 Padding(

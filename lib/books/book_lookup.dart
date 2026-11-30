@@ -116,12 +116,12 @@ Uri? _coverUri(Object? raw) {
   if (raw is! String || raw.isEmpty) return null;
   final uri = Uri.tryParse(raw.startsWith('//') ? 'https:$raw' : raw);
   return uri != null &&
-          uri.scheme == 'https' &&
+          (uri.scheme == 'https' || uri.scheme == 'http') &&
           uri.userInfo.isEmpty &&
           !uri.hasPort &&
           (_coverHosts.contains(uri.host) ||
               _doubanCoverHost.hasMatch(uri.host))
-      ? uri
+      ? uri.replace(scheme: 'https')
       : null;
 }
 
@@ -340,8 +340,12 @@ List<BookMatch> parseBookLookup(String query, Object? response) {
     final edition = response['ISBN:$isbn'];
     if (edition is! Map || edition['title'] is! String) return [];
     final cover = edition['cover'];
-    final url = cover is Map && cover['large'] is String
-        ? Uri.tryParse(cover['large'] as String)
+    final url = cover is Map
+        ? ['large', 'medium', 'small']
+              .map((size) => _coverUri(cover[size]))
+              .whereType<Uri>()
+              .where((uri) => uri.host == 'covers.openlibrary.org')
+              .firstOrNull
         : null;
     return [
       BookMatch(
@@ -350,9 +354,7 @@ List<BookMatch> parseBookLookup(String query, Object? response) {
         publisher: _names(edition['publishers']).join('、'),
         isbn: isbn,
         pages: _positiveInt(edition['number_of_pages']),
-        cover: url?.host == 'covers.openlibrary.org'
-            ? _coverUri(url!.replace(scheme: 'https').toString())
-            : null,
+        cover: url ?? _isbnCover(isbn),
       ),
     ];
   }
@@ -366,15 +368,16 @@ List<BookMatch> parseBookLookup(String query, Object? response) {
     final title = edition?['title'] ?? work['title'];
     if (title is! String || title.trim().isEmpty) continue;
     final coverId = _positiveInt((edition ?? work)['cover_i']);
+    final editionIsbn = _names(edition?['isbn']).where(isValidIsbn).firstOrNull;
     matches.add(
       BookMatch(
         title: title,
         author: _names(work['author_name']).join('、'),
-        isbn: _names(edition?['isbn']).where(isValidIsbn).firstOrNull ?? '',
+        isbn: editionIsbn ?? '',
         publisher: _names(edition?['publisher']).join('、'),
         pages: _positiveInt(edition?['number_of_pages']),
         cover: coverId == null
-            ? null
+            ? (editionIsbn == null ? null : _isbnCover(editionIsbn))
             : Uri.https('covers.openlibrary.org', '/b/id/$coverId-L.jpg', {
                 'default': 'false',
               }),
@@ -383,6 +386,12 @@ List<BookMatch> parseBookLookup(String query, Object? response) {
   }
   return matches;
 }
+
+Uri _isbnCover(String isbn) => Uri.https(
+  'covers.openlibrary.org',
+  '/b/isbn/${normalizeIsbn(isbn)}-L.jpg',
+  {'default': 'false'},
+);
 
 Iterable<String> _names(Object? value) sync* {
   if (value is! List) return;

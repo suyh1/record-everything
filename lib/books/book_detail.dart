@@ -297,10 +297,7 @@ class _BookDetailState extends State<_BookDetail> {
                     )
                   : Text(
                       '第 ${round.number} 遍阅读',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: archiveMuted,
-                      ),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
             ),
             roundMenu(
@@ -693,10 +690,10 @@ class _Profile extends StatelessWidget {
       children: [
         Text(
           book.status.label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w600,
-            color: archiveAccent,
+            color: Theme.of(context).colorScheme.primary,
           ),
         ),
         const SizedBox(height: 6),
@@ -706,7 +703,12 @@ class _Profile extends StatelessWidget {
             child: Text(book.author, style: const TextStyle(fontSize: 17)),
           ),
         if (book.series.isNotEmpty)
-          Text(book.series, style: const TextStyle(color: archiveMuted)),
+          Text(
+            book.series,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
       ],
     );
     final metadata = [
@@ -729,8 +731,8 @@ class _Profile extends StatelessWidget {
             padding: const EdgeInsets.only(top: 14),
             child: Text(
               metadata.join('  ·  '),
-              style: const TextStyle(
-                color: archiveMuted,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
                 fontSize: 14,
                 height: 1.5,
               ),

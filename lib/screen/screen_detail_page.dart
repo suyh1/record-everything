@@ -2,7 +2,6 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../archive_style.dart';
 import '../artwork_detail_page.dart';
 import '../entry_editor.dart';
 import '../library.dart';
@@ -41,6 +40,7 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
   bool matching = false;
   int generation = 0;
   int revision = 0;
+  final _scroll = _ScreenScrollController();
   int ratingGeneration = 0;
   Object? ratingQuery;
   String ratingStatus = '暂未匹配';
@@ -67,6 +67,7 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
   @override
   void dispose() {
     query.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -325,10 +326,7 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
         if (facts['原名'] != null && facts['原名'] != entry.title)
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              facts['原名']!,
-              style: const TextStyle(fontSize: 17, color: archiveMuted),
-            ),
+            child: Text(facts['原名']!, style: const TextStyle(fontSize: 17)),
           ),
         if (meta.isNotEmpty)
           Padding(
@@ -339,7 +337,6 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
           padding: const EdgeInsets.only(top: 8),
           child: DefaultTextStyle.merge(
             style: TextStyle(
-              color: archiveAccent,
               fontSize: widget.mobile ? 16 : 14,
               fontWeight: FontWeight.w700,
             ),
@@ -358,10 +355,7 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
                 else
                   Text(
                     '$douban  $ratingStatus',
-                    style: const TextStyle(
-                      color: archiveMuted,
-                      fontWeight: FontWeight.normal,
-                    ),
+                    style: const TextStyle(fontWeight: FontWeight.normal),
                   ),
               ],
             ),
@@ -457,61 +451,73 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
     );
   }
 
-  Widget _content() {
+  Widget _section(List<Widget> children, {Key? key}) => SliverPadding(
+    key: key,
+    padding: EdgeInsets.only(bottom: widget.mobile ? 24 : 32),
+    sliver: SliverToBoxAdapter(
+      child: RepaintBoundary(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
+      ),
+    ),
+  );
+
+  List<Widget> _content() {
     final data = guide;
     final doubanScore = info.doubanScore;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (busy)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 8),
-            child: Text('正在载入 TMDB 资料…'),
-          ),
-        if (matching)
-          _matching()
-        else if (message != null)
-          Row(
-            children: [
-              Expanded(child: Text(message!)),
-              TextButton(
-                onPressed: busy ? null : _loadInitial,
-                child: const Text('重试'),
-              ),
-            ],
-          ),
-        if (data != null) ...[
-          if (info.kind == ScreenKind.tv && data.seasons.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 22),
-              child: EpisodePanel(
-                key: ValueKey((info.tmdbId, revision)),
-                store: widget.store,
-                lookup: lookup,
-                id: entry.id,
-                tmdbId: info.tmdbId!,
-                guide: data,
-                changed: _progressChanged,
-                mobile: widget.mobile,
-              ),
-            )
-          else if (info.kind == ScreenKind.tv) ...[
-            const _SectionHeading('追剧进度'),
-            const Text('资料来源尚未公布季目录。'),
-            const SizedBox(height: 22),
-          ],
+    return [
+      if (busy || matching || message != null)
+        _section([
+          if (busy)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Text('正在载入 TMDB 资料…'),
+            ),
+          if (matching)
+            _matching()
+          else if (message != null)
+            Row(
+              children: [
+                Expanded(child: Text(message!)),
+                TextButton(
+                  onPressed: busy ? null : _loadInitial,
+                  child: const Text('重试'),
+                ),
+              ],
+            ),
+        ]),
+      if (data != null) ...[
+        if (info.kind == ScreenKind.tv && data.seasons.isNotEmpty)
+          _section([
+            EpisodePanel(
+              store: widget.store,
+              lookup: lookup,
+              id: entry.id,
+              tmdbId: info.tmdbId!,
+              guide: data,
+              changed: _progressChanged,
+              mobile: widget.mobile,
+            ),
+          ], key: ValueKey((info.tmdbId, revision)))
+        else if (info.kind == ScreenKind.tv)
+          _section([const _SectionHeading('追剧进度'), const Text('资料来源尚未公布季目录。')]),
+        _section([
           const _SectionHeading('剧情简介'),
           Text(
             data.overview.isEmpty ? '资料来源尚未提供简介。' : data.overview,
             style: const TextStyle(fontSize: 16, height: 1.6),
           ),
-          const SizedBox(height: 22),
+        ]),
+        _section([
           const _SectionHeading('演员与角色'),
           if (data.cast.isEmpty)
             const Text('资料来源尚未提供演员名单。')
           else
             _Cast(cast: data.cast, load: _castDirectory),
-          const SizedBox(height: 22),
+        ]),
+        _section([
           const _SectionHeading('作品资料'),
           for (final field in {
             ...data.facts,
@@ -526,13 +532,7 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox(
-                    width: 85,
-                    child: Text(
-                      field.key,
-                      style: const TextStyle(color: archiveMuted),
-                    ),
-                  ),
+                  SizedBox(width: 85, child: Text(field.key)),
                   Expanded(child: SelectableText(field.value)),
                 ],
               ),
@@ -542,10 +542,7 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
             spacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text(
-                doubanScore == null ? '资料来源　TMDB' : '资料来源　TMDB、豆瓣',
-                style: const TextStyle(color: archiveMuted),
-              ),
+              Text(doubanScore == null ? '资料来源　TMDB' : '资料来源　TMDB、豆瓣'),
               TextButton(
                 onPressed: busy
                     ? null
@@ -561,16 +558,18 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
               ),
             ],
           ),
-        ] else if (!matching && !busy)
+        ]),
+      ] else if (!matching && !busy)
+        _section([
           TextButton(onPressed: () => _search(), child: const Text('匹配影视资料')),
-      ],
-    );
+        ]),
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
     final backdrop = guide?.backdrop ?? '';
-    return ArtworkDetailPage(
+    final page = ArtworkDetailPage(
       medium: Medium.screen,
       title: entry.title,
       cover: poster,
@@ -596,28 +595,92 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
             !widget.mobile &&
             width >= 760 &&
             MediaQuery.textScalerOf(context).scale(16) < 26;
+        final identity = _section([_identity()]);
+        if (!wide) return [identity, ..._content()];
         return [
-          if (wide)
-            SliverToBoxAdapter(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: width >= 1000 ? 310 : 240,
-                    child: _identity(),
-                  ),
-                  const SizedBox(width: 28),
-                  Expanded(child: _content()),
-                ],
+          SliverCrossAxisGroup(
+            slivers: [
+              SliverConstrainedCrossAxis(
+                maxExtent: width >= 1000 ? 310 : 240,
+                sliver: identity,
               ),
-            )
-          else
-            SliverList.list(
-              children: [_identity(), const SizedBox(height: 22), _content()],
-            ),
+              SliverCrossAxisExpanded(
+                flex: 1,
+                sliver: SliverPadding(
+                  padding: const EdgeInsets.only(left: 24),
+                  sliver: SliverMainAxisGroup(slivers: _content()),
+                ),
+              ),
+            ],
+          ),
         ];
       },
     );
+    if (widget.mobile) return page;
+    _scroll.smoothWheel = !MediaQuery.disableAnimationsOf(context);
+    return PrimaryScrollController(
+      controller: _scroll,
+      automaticallyInheritForPlatforms: const {
+        TargetPlatform.windows,
+        TargetPlatform.macOS,
+        TargetPlatform.linux,
+      },
+      child: page,
+    );
+  }
+}
+
+class _ScreenScrollController extends ScrollController {
+  bool smoothWheel = true;
+
+  @override
+  ScrollPosition createScrollPosition(
+    ScrollPhysics physics,
+    ScrollContext context,
+    ScrollPosition? oldPosition,
+  ) => _ScreenScrollPosition(
+    physics: physics,
+    context: context,
+    oldPosition: oldPosition,
+    controller: this,
+  );
+}
+
+class _ScreenScrollPosition extends ScrollPositionWithSingleContext {
+  _ScreenScrollPosition({
+    required super.physics,
+    required super.context,
+    super.oldPosition,
+    required this.controller,
+  });
+  final _ScreenScrollController controller;
+  double? _wheelTarget;
+
+  @override
+  void beginActivity(ScrollActivity? newActivity) {
+    _wheelTarget = null;
+    super.beginActivity(newActivity);
+  }
+
+  @override
+  void pointerScroll(double delta) {
+    if (!controller.smoothWheel || delta == 0) {
+      super.pointerScroll(delta);
+      return;
+    }
+    final previous = _wheelTarget;
+    final continuing = previous != null && (previous - pixels) * delta > 0;
+    final target = ((continuing ? previous : pixels) + delta).clamp(
+      minScrollExtent,
+      maxScrollExtent,
+    );
+    if (target == previous) return;
+    animateTo(
+      target,
+      duration: const Duration(milliseconds: 140),
+      curve: Curves.easeOutCubic,
+    );
+    _wheelTarget = target;
   }
 }
 
@@ -656,9 +719,9 @@ class _Cast extends StatelessWidget {
             itemBuilder: (_, i) {
               final actor = cast[i];
               const fallback = ColoredBox(
-                color: archiveLine,
+                color: Colors.white12,
                 child: Center(
-                  child: Icon(Icons.person_outline, color: archiveMuted),
+                  child: Icon(Icons.person_outline, color: Colors.white70),
                 ),
               );
               return SizedBox(
@@ -673,6 +736,9 @@ class _Cast extends StatelessWidget {
                           ? fallback
                           : Image.network(
                               actor.photo,
+                              cacheWidth:
+                                  (100 * MediaQuery.devicePixelRatioOf(context))
+                                      .ceil(),
                               fit: BoxFit.cover,
                               excludeFromSemantics: true,
                               frameBuilder: (_, child, frame, _) =>
@@ -695,10 +761,7 @@ class _Cast extends StatelessWidget {
                         actor.role,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: archiveMuted,
-                        ),
+                        style: const TextStyle(fontSize: 13),
                       ),
                   ],
                 ),
@@ -733,10 +796,7 @@ class _Cast extends StatelessWidget {
                                 child: const Text('更多演员暂时无法载入，重试'),
                               )
                             else
-                              Text(
-                                '共 ${actors.length} 位演员',
-                                style: const TextStyle(color: archiveMuted),
-                              ),
+                              Text('共 ${actors.length} 位演员'),
                             Expanded(
                               child: ListView.builder(
                                 itemCount: actors.length,

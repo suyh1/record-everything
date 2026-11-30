@@ -1,20 +1,24 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:record_everything/archive_style.dart';
 import 'package:record_everything/books/book_cover.dart';
 import 'package:record_everything/books/book_editor.dart';
 import 'package:record_everything/books/book_lookup.dart';
 import 'package:record_everything/books/book_store.dart';
 import 'package:record_everything/library.dart';
+import 'package:record_everything/main.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 void main() {
   testWidgets(
-    'select the original web novel, use its cover and save its catalog data',
+    'selecting a book saves its cover with the metadata and displays it after reopening the shelf',
     (tester) async {
       final mobile = defaultTargetPlatform == TargetPlatform.android;
       tester.view.devicePixelRatio = 1;
@@ -22,17 +26,18 @@ void main() {
           ? const Size(390, 844)
           : const Size(1000, 800);
       addTearDown(tester.view.reset);
-      final library = Library(sqlite3.openInMemory());
-      addTearDown(library.db.close);
+      final temp = Directory.systemTemp.createTempSync('book-cover-');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final path = '${temp.path}/library.sqlite';
+      final library = Library(sqlite3.open(path));
       final store = BookStore(library);
       final cover = (await rootBundle.load('assets/art/book.webp')).buffer
           .asUint8List();
-      var coverRequested = false;
+      final download = Completer<Uint8List>();
       Future<Uint8List> request(Uri uri, int limit) async {
         if (uri.host == 'bookcover.yuewen.com') {
           expect(uri.path, '/qdbimg/349573/3249362/600');
-          coverRequested = true;
-          return cover;
+          return download.future;
         }
         if (uri.host != 'm.qidian.com') {
           throw const FormatException('unavailable');
@@ -99,19 +104,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('爱潜水的乌贼 · 起点中文网'), findsOneWidget);
       await activate(find.text('一世之尊'));
-      final useCover = find.text('使用书目封面');
-      await Scrollable.ensureVisible(tester.element(useCover), alignment: .5);
-      await tester.pumpAndSettle();
-      await tester.runAsync(() async {
-        await tester.tap(useCover);
-      });
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const ValueKey('save-book')))
+            .onPressed,
+        isNull,
+      );
+      download.complete(cover);
       for (var i = 0; i < 100 && find.text('移除封面').evaluate().isEmpty; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 10)),
         );
         await tester.pump();
       }
-      expect(coverRequested, isTrue);
       expect(find.text('移除封面'), findsOneWidget);
       await activate(find.text('保存'));
       final saved = store.book(store.books().single.id);
@@ -120,6 +125,29 @@ void main() {
         ('一世之尊', '爱潜水的乌贼', '玄幻', 4447907),
       );
       expect(saved.cover, isNotEmpty);
+      library.db.close();
+      final reopened = Library(sqlite3.open(path));
+      addTearDown(reopened.db.close);
+      await tester.pumpWidget(
+        ArchiveApp(
+          library: reopened,
+          home: LibraryPage(library: reopened),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await activate(find.byKey(const ValueKey('filter-book')));
+      final posters = find.byWidgetPredicate(
+        (w) => w is PortraitPoster && w.workId == saved.id,
+      );
+      final displayed = tester.widgetList<Image>(
+        find.descendant(of: posters, matching: find.byType(Image)),
+      );
+      expect(displayed, isNotEmpty);
+      for (final image in displayed) {
+        final provider =
+            (image.image as ResizeImage).imageProvider as MemoryImage;
+        expect(provider.bytes, saved.cover);
+      }
     },
     variant: const TargetPlatformVariant({
       TargetPlatform.android,

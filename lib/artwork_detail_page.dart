@@ -2,10 +2,10 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'archive_style.dart';
+import 'artwork_backdrop.dart';
 import 'library.dart';
 
-/// Keep the work's artwork fixed behind navigation and scrolling
-/// content. Only the reading surface gets a paper tint.
+/// Keep artwork fixed behind navigation and scrolling content.
 class ArtworkDetailPage extends StatelessWidget {
   const ArtworkDetailPage({
     super.key,
@@ -54,7 +54,7 @@ class ArtworkDetailPage extends StatelessWidget {
     ),
   );
 
-  Widget _portrait(ImageInfo? artwork, double available) {
+  Widget _portrait(ImageInfo? artwork, double available, bool immersive) {
     final width = (available * .34).clamp(76.0, mobile ? 124.0 : 150.0);
     return Row(
       children: [
@@ -62,47 +62,37 @@ class ArtworkDetailPage extends StatelessWidget {
           width: width,
           height: width * 1.5,
           child: ColoredBox(
-            color: medium.tint,
+            color: immersive ? Colors.transparent : medium.tint,
             child: artwork == null
                 ? MediaArtwork(medium: medium)
                 : RawImage(image: artwork.image, fit: BoxFit.contain),
           ),
         ),
         SizedBox(width: mobile ? 16 : 24),
-        Expanded(child: _title(false)),
+        Expanded(child: _title(immersive)),
       ],
     );
   }
 
-  Widget _page(ImageInfo? background, ImageInfo? portrait) {
-    final immersive = background != null;
+  Widget _page(
+    BuildContext context,
+    ImageInfo? background,
+    ImageInfo? portrait, {
+    required bool showCover,
+    required bool loading,
+  }) {
+    final immersive = background != null || medium != Medium.book;
     final outer = mobile ? 16.0 : 28.0;
-    final inner = immersive ? (mobile ? 14.0 : 24.0) : 0.0;
-    return Stack(
+    final page = Stack(
       fit: StackFit.expand,
       children: [
-        const ColoredBox(color: archivePaper),
-        if (background != null) ...[
-          RawImage(
-            key: const ValueKey('detail-backdrop'),
-            image: background.image,
-            fit: BoxFit.cover,
+        ColoredBox(color: immersive ? Colors.black : archivePaper),
+        if (immersive)
+          ArtworkBackdrop(
+            image: background?.image,
+            medium: medium,
+            loading: loading,
           ),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color(0xb8000000),
-                  Color(0x38000000),
-                  Color(0x66000000),
-                ],
-                stops: [0, .34, 1],
-              ),
-            ),
-          ),
-        ],
         Scaffold(
           backgroundColor: Colors.transparent,
           appBar: AppBar(
@@ -136,35 +126,23 @@ class ArtworkDetailPage extends StatelessWidget {
                         SliverPadding(
                           padding: EdgeInsets.fromLTRB(outer, 12, outer, 18),
                           sliver: SliverToBoxAdapter(
-                            child: immersive
-                                ? Container(
-                                    alignment: Alignment.bottomLeft,
-                                    constraints: BoxConstraints(
-                                      minHeight: (box.maxHeight * .28).clamp(
-                                        80.0,
-                                        220.0,
-                                      ),
-                                    ),
-                                    child: _title(true),
-                                  )
-                                : _portrait(portrait, available),
+                            child: Container(
+                              alignment: Alignment.bottomLeft,
+                              constraints: BoxConstraints(
+                                minHeight: immersive
+                                    ? (box.maxHeight * .32).clamp(80.0, 250.0)
+                                    : 0,
+                              ),
+                              child: showCover
+                                  ? _portrait(portrait, available, immersive)
+                                  : _title(immersive),
+                            ),
                           ),
                         ),
                         SliverPadding(
                           padding: EdgeInsets.fromLTRB(outer, 0, outer, 32),
-                          sliver: DecoratedSliver(
-                            decoration: BoxDecoration(
-                              color: immersive
-                                  ? archivePaper.withValues(alpha: .88)
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            sliver: SliverPadding(
-                              padding: EdgeInsets.all(inner),
-                              sliver: SliverMainAxisGroup(
-                                slivers: content(available - 2 * inner),
-                              ),
-                            ),
+                          sliver: SliverMainAxisGroup(
+                            slivers: content(available),
                           ),
                         ),
                       ],
@@ -176,6 +154,41 @@ class ArtworkDetailPage extends StatelessWidget {
           ),
         ),
       ],
+    );
+    if (!immersive) return page;
+    final base = Theme.of(context);
+    const colors = ColorScheme.dark(
+      primary: Colors.white,
+      onPrimary: Colors.black,
+      surface: Color(0xff202124),
+      onSurface: Colors.white,
+      onSurfaceVariant: Color(0xffeeeeee),
+      outline: Colors.white60,
+    );
+    return Theme(
+      data: base.copyWith(
+        colorScheme: colors,
+        canvasColor: colors.surface,
+        scaffoldBackgroundColor: colors.surface,
+        textTheme: base.textTheme.apply(
+          bodyColor: Colors.white,
+          displayColor: Colors.white,
+        ),
+        iconTheme: const IconThemeData(color: Colors.white),
+        dividerColor: Colors.white38,
+        chipTheme: ChipThemeData(
+          backgroundColor: Colors.black26,
+          selectedColor: Colors.white24,
+          labelStyle: base.textTheme.labelLarge?.copyWith(color: Colors.white),
+          secondaryLabelStyle: base.textTheme.labelLarge?.copyWith(
+            color: Colors.white,
+            fontWeight: FontWeight.w600,
+          ),
+          checkmarkColor: Colors.white,
+          side: const BorderSide(color: Colors.white54),
+        ),
+      ),
+      child: page,
     );
   }
 
@@ -192,15 +205,24 @@ class ArtworkDetailPage extends StatelessWidget {
       provider: cover == null ? null : MemoryImage(cover!),
       builder: (local, pending) => _ArtworkImage(
         provider: preferPortrait && (pending || _tall(local)) ? null : backdrop,
-        builder: (remote, _) {
+        builder: (remote, loadingRemote) {
           final portrait = _tall(local)
               ? local
               : (_tall(remote) ? remote : null);
           final landscape = _wide(remote)
               ? remote
               : (_wide(local) ? local : null);
-          final background = preferPortrait ? portrait ?? landscape : landscape;
-          return _page(background, portrait ?? local ?? remote);
+          final artwork = portrait ?? local ?? remote;
+          final oriented = preferPortrait ? portrait ?? landscape : landscape;
+          return _page(
+            context,
+            oriented ?? artwork,
+            artwork,
+            loading: pending || loadingRemote,
+            showCover: artwork == null
+                ? medium == Medium.book
+                : (!preferPortrait && oriented == null),
+          );
         },
       ),
     );

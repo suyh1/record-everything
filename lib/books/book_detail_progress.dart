@@ -106,8 +106,10 @@ class _ProgressSummary extends StatelessWidget {
     ];
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: archiveSurface,
-        border: Border.all(color: archiveLine),
+        color: Theme.of(context).brightness == Brightness.dark
+            ? Colors.black26
+            : archiveSurface,
+        border: Border.all(color: Theme.of(context).dividerColor),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Padding(
@@ -168,7 +170,11 @@ class _ProgressSummary extends StatelessWidget {
                       if (total != null)
                         Text(
                           '终点  ${_position(book, total)}',
-                          style: const TextStyle(color: archiveMuted),
+                          style: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                          ),
                         ),
                       const SizedBox(height: 14),
                       metrics,
@@ -204,8 +210,10 @@ class _ProgressSummary extends StatelessWidget {
                                 ),
                                 Text(
                                   '${_num(total)} ${_unit(book)}',
-                                  style: const TextStyle(
-                                    color: archiveMuted,
+                                  style: TextStyle(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
                                     fontSize: 13,
                                   ),
                                 ),
@@ -232,10 +240,7 @@ class _ProgressSummary extends StatelessWidget {
             if (estimated)
               const Padding(
                 padding: EdgeInsets.only(top: 8),
-                child: Text(
-                  '进度与分析含按时长估算的区间。',
-                  style: TextStyle(color: archiveMuted, fontSize: 13),
-                ),
+                child: Text('进度与分析含按时长估算的区间。', style: TextStyle(fontSize: 13)),
               ),
             if (analysis.isNotEmpty) ...[
               const SizedBox(height: 14),
@@ -253,7 +258,10 @@ class _ProgressSummary extends StatelessWidget {
                     if (round.finishedAt != null)
                       '读完 ${_date(round.finishedAt!)}',
                   ].join('  ·  '),
-                  style: const TextStyle(color: archiveMuted, fontSize: 13),
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 13,
+                  ),
                 ),
               ),
           ],
@@ -296,7 +304,10 @@ class _ReadingMetrics extends StatelessWidget {
                   ),
                   Text(
                     label,
-                    style: const TextStyle(color: archiveMuted, fontSize: 13),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 13,
+                    ),
                   ),
                 ],
               ),
