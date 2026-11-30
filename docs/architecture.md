@@ -2,7 +2,7 @@
 
 ## 运行路径
 
-应用使用仓库锁定的 Flutter 3.50.1 和 Dart 3.14。启动时由 `path_provider` 取得应用支持目录，打开 `library.sqlite3`。SQLite 原生库、Noto Sans SC 字体和媒体分类图随包分发。网络书目检索和封面下载由独立的 Open Library 客户端执行。用户选定的封面以 BLOB 写入 SQLite，重开书目时可离线显示。[SDK 版本](../.flutter-version) · [依赖声明](../pubspec.yaml) · [SQLite 运行库](https://pub.dev/packages/sqlite3) · [字体来源](https://github.com/google/fonts/tree/5026800714d07231937d92eb4cceabf06e05d74e/ofl/notosanssc)
+应用使用仓库锁定的 Flutter 3.50.1 和 Dart 3.14。启动时由 `path_provider` 取得应用支持目录，打开 `library.sqlite3`。SQLite 原生库、Noto Sans SC 字体和媒体分类图随包分发。书名与作者检索并行查询起点中文网、微信读书、豆瓣读书和 Open Library，ISBN 使用 Open Library 的版本接口。各来源独立返回结果，起点总字数取自用户选中作品的详情页。用户选定的封面以 BLOB 写入 SQLite，重开书目时可离线显示。[SDK 版本](../.flutter-version) · [依赖声明](../pubspec.yaml) · [SQLite 运行库](https://pub.dev/packages/sqlite3) · [字体来源](https://github.com/google/fonts/tree/5026800714d07231937d92eb4cceabf06e05d74e/ofl/notosanssc)
 
 `LibraryPage` 根据运行平台选择移动端或桌面端外壳，按媒体选择路由。进入「书籍」展示 `BookShelf`，已有书籍打开详情，新建书籍打开书目表单。进入「影视」展示 `ScreenShelf`，作品编辑器可按片名选海报、记录观看状态。书籍领域数据与统计口径由 `lib/books` 共享。[应用入口](../lib/main.dart) · [阅读书架](../lib/books/book_shelf.dart) · [影视片库](../lib/screen/screen_shelf.dart)
 

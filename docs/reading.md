@@ -10,7 +10,7 @@
 
 ## 入库与整理
 
-1. 选择「添加作品」里的「书籍」，输入书名即可保存。作者、出版社、ISBN、总字数、备注、封面都可以以后补充。「查找书目」可按书名或 ISBN 搜索 Open Library，选择结果后核对版本，再决定是否使用书目封面。Android 还可用相机「扫描 ISBN」。[参考产品的添加书籍说明](https://use-guide.yidiansz.com/pages/used-method/add-delete-edit-book.html)
+1. 选择「添加作品」里的「书籍」，输入书名即可保存。作者、出版社、ISBN、总字数、备注、封面都可以以后补充。「查找书目」可按书名或作者同时搜索起点中文网、微信读书、豆瓣读书和 Open Library，也可按 ISBN 查询 Open Library 对应版本。搜索《一世之尊》可通过作者和封面辨认原作。选择起点条目时会读取分类及作品页公布的总字数，选择「使用书目封面」后保存即可离线查看。Android 还可用相机「扫描 ISBN」。[参考产品的添加书籍说明](https://use-guide.yidiansz.com/pages/used-method/add-delete-edit-book.html)
 2. 纸书按页码登记，电子书可选百分比或位置数。套装共用一套连续页码时，填写本册的起始页和末页。例如第二册从位置 100 读到 300，实际篇幅为 200。分册可在「整理书库 → 套装」复制书目资料，再设置自己的范围和标题。[套装书页码说明](https://use-guide.yidiansz.com/pages/used-method/suit-guide-intro.html)
 3. 在书架输入书名、作者、ISBN 等关键词，选择「正在读、想读、已读、弃读、闲置」状态，可再通过「筛选与排序」叠加条件。可按最近阅读、最近入库、最近读完、笔记数量、书名或作者排序，也可以反向排列。手机可在两列封面和列表间切换，较窄空间或大字号时会减少列数。两端分别记住自己的显示方式。桌面可用 ⌘/Ctrl + F 聚焦书架搜索。
 4. 「整理书库」可按书架、标签、套装、来源、类别、作者和出版社批量分配书籍，支持重命名、合并同名归类及移除归类。
@@ -48,4 +48,4 @@
 
 - Android 可从桌面的小组件列表添加「阅读打卡」，查看在读作品、近期阅读与目标，并进入书架或统计。书籍详情的「阅读悬浮窗」申请系统的「在其他应用上层显示」权限后，可在其他阅读应用上方调出计时或摘录入口。也可从系统分享菜单发送选中的文本，回到应用选择书籍并保存。[参考产品的 Android 小组件](https://use-guide.yidiansz.com/pages/used-method/add_widget_android.html) · [悬浮窗](https://use-guide.yidiansz.com/pages/used-method/desktop-window.html)
 - Windows、Linux、macOS 通过窗口、指针和键盘使用同一份阅读数据。移动界面也有 iOS 平台配置的 Flutter 交互测试，当前原生工程和安装包面向 Android、Windows、Linux、macOS。[发布目标](release.md)
-- 书目和封面查询需要连接 Open Library。豆瓣书单与微信读书笔记分别通过已导出的表格和复制的文本导入，印象笔记通过 ENEX 文件交换。跨设备阅读资料经本地备份迁移。微信读书账号授权同步、在线生成试题、手表及 iOS 原生小组件尚未接入。[Open Library 书目接口](https://openlibrary.org/dev/docs/api/books) · [参考产品的微信授权流程](https://use-guide.yidiansz.com/pages/used-method/wxread_import.html)
+- 书目和封面来自各来源的公开目录，在线查询无需登录。豆瓣书单与微信读书笔记分别通过已导出的表格和复制的文本导入，印象笔记通过 ENEX 文件交换。跨设备阅读资料经本地备份迁移。微信读书账号授权同步、在线生成试题、手表及 iOS 原生小组件尚未接入。[Open Library 书目接口](https://openlibrary.org/dev/docs/api/books) · [参考产品的微信授权流程](https://use-guide.yidiansz.com/pages/used-method/wxread_import.html)

@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:record_everything/books/book_cover.dart';
@@ -11,6 +13,120 @@ import 'package:record_everything/library.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 void main() {
+  testWidgets(
+    'select the original web novel, use its cover and save its catalog data',
+    (tester) async {
+      final mobile = defaultTargetPlatform == TargetPlatform.android;
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = mobile
+          ? const Size(390, 844)
+          : const Size(1000, 800);
+      addTearDown(tester.view.reset);
+      final library = Library(sqlite3.openInMemory());
+      addTearDown(library.db.close);
+      final store = BookStore(library);
+      final cover = (await rootBundle.load('assets/art/book.webp')).buffer
+          .asUint8List();
+      var coverRequested = false;
+      Future<Uint8List> request(Uri uri, int limit) async {
+        if (uri.host == 'bookcover.yuewen.com') {
+          expect(uri.path, '/qdbimg/349573/3249362/600');
+          coverRequested = true;
+          return cover;
+        }
+        if (uri.host != 'm.qidian.com') {
+          throw const FormatException('unavailable');
+        }
+        final info = uri.path.startsWith('/so/')
+            ? {
+                'records': [
+                  {
+                    'bid': 3249362,
+                    'bName': '一世之尊',
+                    'bAuth': '爱潜水的乌贼',
+                    'cat': '玄幻',
+                    'cnt': '444.79万字',
+                    'desc': '作品简介',
+                    'imgUrl':
+                        '//bookcover.yuewen.com/qdbimg/349573/3249362/180',
+                  },
+                ],
+              }
+            : {'bookId': 3249362, 'wordsCnt': 4447907};
+        final json = jsonEncode({
+          'pageContext': {
+            'pageProps': {
+              'pageData': {'bookInfo': info},
+            },
+          },
+        });
+        return utf8.encode(
+          '<script id="vite-plugin-ssr_pageContext" type="application/json">$json</script>',
+        );
+      }
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () =>
+                    showBookEditor(context, store, bookRequest: request),
+                child: const Text('添加'),
+              ),
+            ),
+          ),
+        ),
+      );
+      Future<void> activate(Finder finder) async {
+        await Scrollable.ensureVisible(tester.element(finder), alignment: .5);
+        await tester.pumpAndSettle();
+        if (mobile) {
+          await tester.tap(finder);
+        } else {
+          Focus.of(tester.element(finder)).requestFocus();
+          await tester.pump();
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        }
+        await tester.pumpAndSettle();
+      }
+
+      await activate(find.text('添加'));
+      await activate(find.text('查找书目'));
+      final query = find.widgetWithText(TextField, '书名、作者或 ISBN');
+      await tester.enterText(query, '《一世之尊》');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('爱潜水的乌贼 · 起点中文网'), findsOneWidget);
+      await activate(find.text('一世之尊'));
+      final useCover = find.text('使用书目封面');
+      await Scrollable.ensureVisible(tester.element(useCover), alignment: .5);
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(useCover);
+      });
+      for (var i = 0; i < 100 && find.text('移除封面').evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      expect(coverRequested, isTrue);
+      expect(find.text('移除封面'), findsOneWidget);
+      await activate(find.text('保存'));
+      final saved = store.book(store.books().single.id);
+      expect(
+        (saved.title, saved.author, saved.category, saved.wordCount),
+        ('一世之尊', '爱潜水的乌贼', '玄幻', 4447907),
+      );
+      expect(saved.cover, isNotEmpty);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.windows,
+    }),
+  );
+
   test('validates ISBN checksums and excludes ordinary product barcodes', () {
     expect(isValidIsbn('978-0-441-17271-9'), isTrue);
     expect(isValidIsbn('0-8044-2957-X'), isTrue);

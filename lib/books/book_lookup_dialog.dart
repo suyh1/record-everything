@@ -4,19 +4,28 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import '../archive_style.dart';
 import 'book_lookup.dart';
 
-Future<BookMatch?> showBookLookup(
+typedef BookSelection = ({BookMatch book, int? wordCount});
+
+Future<BookSelection?> showBookLookup(
   BuildContext context, {
   String initial = '',
   bool searchNow = false,
-}) => showDialog<BookMatch>(
+  BookRequest? request,
+}) => showDialog<BookSelection>(
   context: context,
-  builder: (_) => _LookupDialog(initial: initial, searchNow: searchNow),
+  builder: (_) =>
+      _LookupDialog(initial: initial, searchNow: searchNow, request: request),
 );
 
 class _LookupDialog extends StatefulWidget {
-  const _LookupDialog({required this.initial, required this.searchNow});
+  const _LookupDialog({
+    required this.initial,
+    required this.searchNow,
+    this.request,
+  });
   final String initial;
   final bool searchNow;
+  final BookRequest? request;
   @override
   State<_LookupDialog> createState() => _LookupDialogState();
 }
@@ -26,6 +35,8 @@ class _LookupDialogState extends State<_LookupDialog> {
   bool _busy = false;
   List<BookMatch> _matches = [];
   String? _status;
+  int _generation = 0;
+  BookMatch? _selecting;
 
   @override
   void initState() {
@@ -42,6 +53,7 @@ class _LookupDialogState extends State<_LookupDialog> {
   Future<void> _search() async {
     final query = _query.text.trim();
     if (query.isEmpty || _busy) return;
+    final ticket = ++_generation;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _busy = true;
@@ -49,17 +61,94 @@ class _LookupDialogState extends State<_LookupDialog> {
       _status = null;
     });
     try {
-      final matches = await lookupBooks(query);
-      if (!mounted) return;
+      final matches = await lookupBooks(
+        query,
+        request: widget.request,
+        onResults: (rows) {
+          if (mounted && ticket == _generation && _selecting == null) {
+            setState(() => _matches = rows);
+          }
+        },
+      );
+      if (!mounted || ticket != _generation || _selecting != null) return;
       setState(() {
         _matches = matches;
         if (matches.isEmpty) _status = '没有找到书目。可以更换关键词，或返回手动填写。';
       });
-    } catch (_) {
-      if (mounted) setState(() => _status = '无法连接 Open Library。可以重试，或返回手动填写。');
+    } on FormatException catch (e) {
+      if (mounted && ticket == _generation) setState(() => _status = e.message);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && ticket == _generation) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _select(BookMatch match) async {
+    if (_selecting != null) return;
+    int? words;
+    if (match.qidianId case final id?) {
+      setState(() => _selecting = match);
+      try {
+        words = await qidianWordCount(id, request: widget.request);
+      } on Exception {
+        // The selected search result is usable without the exact word count.
+      }
+    }
+    if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.pop(context, (book: match, wordCount: words));
+    }
+  }
+
+  Widget _resultTile(BookMatch match) {
+    final cover = match.cover;
+    const fallback = Center(
+      child: Icon(Icons.menu_book_outlined, color: archiveMuted),
+    );
+    return ListTile(
+      key: ObjectKey(match),
+      contentPadding: EdgeInsets.zero,
+      leading: SizedBox(
+        width: 40,
+        height: 56,
+        child: cover == null
+            ? fallback
+            : Image.network(
+                cover.toString(),
+                headers: bookCoverHeaders(cover),
+                cacheWidth: 96,
+                fit: BoxFit.contain,
+                excludeFromSemantics: true,
+                errorBuilder: (_, _, _) => fallback,
+              ),
+      ),
+      title: Text(match.title),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            [
+              match.author,
+              match.source.label,
+              match.publisher,
+              match.category,
+              match.isbn,
+            ].where((s) => s.isNotEmpty).join(' · '),
+          ),
+          if (match.description.isNotEmpty)
+            Text(
+              match.description,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+        ],
+      ),
+      trailing: _selecting == match
+          ? const SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.chevron_right),
+      onTap: _selecting == null ? () => _select(match) : null,
+    );
   }
 
   @override
@@ -93,57 +182,63 @@ class _LookupDialogState extends State<_LookupDialog> {
             ),
           ),
           Flexible(
-            child: SingleChildScrollView(
+            child: ListView.builder(
+              shrinkWrap: true,
               padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    '通过 Open Library 查询书名、作者或 ISBN。',
-                    style: TextStyle(color: archiveMuted),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _query,
-                    autofocus: !widget.searchNow,
-                    enabled: !_busy,
-                    textInputAction: TextInputAction.search,
-                    onSubmitted: (_) => _search(),
-                    decoration: const InputDecoration(
-                      labelText: '书名、作者或 ISBN',
-                      border: OutlineInputBorder(),
+              itemCount: 1 + _matches.length,
+              findChildIndexCallback: (key) {
+                if (key is! ObjectKey) return null;
+                final index = _matches.indexOf(key.value as BookMatch);
+                return index < 0 ? null : index + 1;
+              },
+              itemBuilder: (_, i) {
+                if (i > 0) return _resultTile(_matches[i - 1]);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      '按书名或作者搜索起点、微信读书、豆瓣和 Open Library。输入 ISBN 可查 Open Library 的对应版本。',
+                      style: TextStyle(color: archiveMuted),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  FilledButton.icon(
-                    onPressed: _busy ? null : _search,
-                    icon: const Icon(Icons.search),
-                    label: Text(_busy ? '正在查询…' : '查询'),
-                  ),
-                  if (_status != null)
-                    Semantics(
-                      liveRegion: true,
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: Text(_status!),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _query,
+                      autofocus: !widget.searchNow,
+                      enabled: _selecting == null,
+                      onChanged: (_) {
+                        if (_busy || _matches.isNotEmpty || _status != null) {
+                          setState(() {
+                            _generation++;
+                            _busy = false;
+                            _matches = [];
+                            _status = null;
+                          });
+                        }
+                      },
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: (_) => _search(),
+                      decoration: const InputDecoration(
+                        labelText: '书名、作者或 ISBN',
+                        border: OutlineInputBorder(),
                       ),
                     ),
-                  for (final match in _matches)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(match.title),
-                      subtitle: Text(
-                        [
-                          match.author,
-                          match.publisher,
-                          match.isbn,
-                        ].where((s) => s.isNotEmpty).join(' · '),
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => Navigator.pop(context, match),
+                    const SizedBox(height: 8),
+                    FilledButton.icon(
+                      onPressed: _busy || _selecting != null ? null : _search,
+                      icon: const Icon(Icons.search),
+                      label: Text(_busy ? '正在查询…' : '查询'),
                     ),
-                ],
-              ),
+                    if (_status != null)
+                      Semantics(
+                        liveRegion: true,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Text(_status!),
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
           ),
         ],

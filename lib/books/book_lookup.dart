@@ -3,6 +3,18 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:html/parser.dart' as html;
+
+enum BookSource {
+  qidian('起点中文网'),
+  weRead('微信读书'),
+  douban('豆瓣读书'),
+  openLibrary('Open Library');
+
+  const BookSource(this.label);
+  final String label;
+}
+
 String normalizeIsbn(String input) => input
     .trim()
     .replaceFirst(
@@ -43,6 +55,10 @@ class BookMatch {
     this.isbn = '',
     this.pages,
     this.cover,
+    this.source = BookSource.openLibrary,
+    this.category = '',
+    this.description = '',
+    this.qidianId,
   });
   final String title;
   final String author;
@@ -50,6 +66,9 @@ class BookMatch {
   final String isbn;
   final int? pages;
   final Uri? cover;
+  final BookSource source;
+  final String category, description;
+  final int? qidianId;
 }
 
 Future<Uint8List> readLimitedBytes(Stream<List<int>> stream, int limit) async {
@@ -70,6 +89,7 @@ Future<Uint8List> _request(Uri uri, int maxBytes) async {
         'RecordEverything/0.1 (https://github.com/suyh1/record-everything)';
   Future<Uint8List> fetch() async {
     final request = await client.getUrl(uri);
+    bookCoverHeaders(uri)?.forEach(request.headers.set);
     final response = await request.close();
     if (response.statusCode != HttpStatus.ok) {
       throw HttpException('书目服务返回 ${response.statusCode}', uri: uri);
@@ -84,11 +104,58 @@ Future<Uint8List> _request(Uri uri, int maxBytes) async {
   }
 }
 
-Future<Uint8List> fetchBookCover(Uri uri) async {
-  if (uri.scheme != 'https' || uri.host != 'covers.openlibrary.org') {
+final _doubanCoverHost = RegExp(r'^img\d*\.doubanio\.com$');
+const _coverHosts = {
+  'covers.openlibrary.org',
+  'bookcover.yuewen.com',
+  'cdn.weread.qq.com',
+  'wfqqreader-1252317822.image.myqcloud.com',
+};
+
+Uri? _coverUri(Object? raw) {
+  if (raw is! String || raw.isEmpty) return null;
+  final uri = Uri.tryParse(raw.startsWith('//') ? 'https:$raw' : raw);
+  return uri != null &&
+          uri.scheme == 'https' &&
+          uri.userInfo.isEmpty &&
+          !uri.hasPort &&
+          (_coverHosts.contains(uri.host) ||
+              _doubanCoverHost.hasMatch(uri.host))
+      ? uri
+      : null;
+}
+
+Map<String, String>? bookCoverHeaders(Uri uri) =>
+    _doubanCoverHost.hasMatch(uri.host)
+    ? const {'Referer': 'https://book.douban.com/'}
+    : null;
+
+Future<Uint8List> fetchBookCover(Uri uri, {BookRequest? request}) async {
+  if (_coverUri(uri.toString()) == null) {
     throw const FormatException('封面链接无效。');
   }
-  return _request(uri, 12 * 1024 * 1024);
+  final path = switch (uri.host) {
+    'bookcover.yuewen.com' => uri.path.replaceFirst(RegExp(r'/180$'), '/600'),
+    'wfqqreader-1252317822.image.myqcloud.com' => uri.path.replaceFirst(
+      '/s_',
+      '/t6_',
+    ),
+    _ when _doubanCoverHost.hasMatch(uri.host) => uri.path.replaceFirst(
+      '/subject/s/',
+      '/subject/l/',
+    ),
+    _ => uri.path,
+  };
+  const limit = 12 * 1024 * 1024;
+  final load = request ?? _request;
+  if (path != uri.path) {
+    try {
+      return await load(uri.replace(path: path), limit);
+    } on Exception {
+      // The catalog thumbnail can still be used when a larger edition is unavailable.
+    }
+  }
+  return load(uri, limit);
 }
 
 Uri bookLookupUri(String query) {
@@ -115,9 +182,155 @@ Uri bookLookupUri(String query) {
   });
 }
 
-Future<List<BookMatch>> lookupBooks(String query) async {
-  final bytes = await _request(bookLookupUri(query), 2 * 1024 * 1024);
-  return parseBookLookup(query, jsonDecode(utf8.decode(bytes)));
+typedef BookRequest = Future<Uint8List> Function(Uri uri, int limit);
+
+Future<List<BookMatch>> lookupBooks(
+  String input, {
+  BookRequest? request,
+  void Function(List<BookMatch>)? onResults,
+}) async {
+  final query = input
+      .trim()
+      .replaceFirstMapped(RegExp(r'^《(.+)》$'), (m) => m[1]!)
+      .trim();
+  if (query.isEmpty) throw const FormatException('请输入书名、作者或 ISBN。');
+  final sources = isValidIsbn(query)
+      ? [BookSource.openLibrary]
+      : BookSource.values;
+  final batches = <BookSource, List<BookMatch>>{};
+  List<BookMatch> ordered() {
+    final all = [for (final source in sources) ...?batches[source]];
+    final term = query.toLowerCase();
+    bool exact(BookMatch m) =>
+        m.title.toLowerCase() == term || m.author.toLowerCase() == term;
+    return [...all.where(exact), ...all.where((m) => !exact(m))];
+  }
+
+  await Future.wait(
+    sources.map((source) async {
+      try {
+        batches[source] = await _searchCatalog(
+          source,
+          query,
+          request ?? _request,
+        );
+      } on Exception {
+        return;
+      }
+      if (batches[source]!.isNotEmpty) onResults?.call(ordered());
+    }),
+  );
+  final results = ordered();
+  if (results.isEmpty && batches.length != sources.length) {
+    throw const FormatException('书目来源暂时无法完整查询。可重试，或返回手动填写。');
+  }
+  return results;
+}
+
+Object? _field(Object? row, String key) => row is Map ? row[key] : null;
+String _text(Object? value) => value is String ? value.trim() : '';
+
+Map _qidianInfo(String body) {
+  final node = html
+      .parse(body)
+      .querySelector('script#vite-plugin-ssr_pageContext');
+  if (node == null) throw const FormatException('无法识别起点书目');
+  Object? data = jsonDecode(node.text);
+  for (final key in ['pageContext', 'pageProps', 'pageData', 'bookInfo']) {
+    data = _field(data, key);
+  }
+  if (data is! Map) throw const FormatException('无法识别起点书目');
+  return data;
+}
+
+Future<int?> qidianWordCount(int id, {BookRequest? request}) async {
+  final body = await (request ?? _request)(
+    Uri.https('m.qidian.com', '/book/$id/'),
+    2 * 1024 * 1024,
+  );
+  final info = _qidianInfo(utf8.decode(body));
+  return _positiveInt(info['bookId']) == id
+      ? _positiveInt(info['wordsCnt'])
+      : null;
+}
+
+Future<List<BookMatch>> _searchCatalog(
+  BookSource source,
+  String query,
+  BookRequest request,
+) async {
+  Future<String> get(Uri uri) async =>
+      utf8.decode(await request(uri, 2 * 1024 * 1024));
+  switch (source) {
+    case BookSource.openLibrary:
+      return parseBookLookup(
+        query,
+        jsonDecode(await get(bookLookupUri(query))),
+      );
+    case BookSource.qidian:
+      final uri = Uri(
+        scheme: 'https',
+        host: 'm.qidian.com',
+        pathSegments: ['so', '$query.html'],
+      );
+      final info = _qidianInfo(await get(uri));
+      return _bookRows(
+        info['records'],
+        (row) => BookMatch(
+          source: source,
+          title: _text(row['bName']),
+          author: _text(row['bAuth']),
+          category: _text(row['cat']),
+          description: _text(row['desc']),
+          cover: _coverUri(row['imgUrl']),
+          qidianId: _positiveInt(row['bid']),
+        ),
+      );
+    case BookSource.weRead:
+      final uri = Uri.https('weread.qq.com', '/web/search/global', {
+        'keyword': query,
+        'count': '8',
+      });
+      final rows = _field(jsonDecode(await get(uri)), 'books');
+      return _bookRows(rows, (row) {
+        final book = row['bookInfo'];
+        if (book is! Map) return null;
+        final isbn = normalizeIsbn(_text(book['isbn']));
+        return BookMatch(
+          source: source,
+          title: _text(book['title']),
+          author: _text(book['author']),
+          publisher: _text(book['publisher']),
+          isbn: isValidIsbn(isbn) ? isbn : '',
+          description: _text(book['intro']),
+          cover: _coverUri(book['cover']),
+        );
+      });
+    case BookSource.douban:
+      final uri = Uri.https('book.douban.com', '/j/subject_suggest', {
+        'q': query,
+      });
+      return _bookRows(jsonDecode(await get(uri)), (row) {
+        if (row['type'] != 'b') return null;
+        return BookMatch(
+          source: source,
+          title: _text(row['title']),
+          author: _text(row['author_name']),
+          cover: _coverUri(row['pic']),
+        );
+      });
+  }
+}
+
+List<BookMatch> _bookRows(Object? rows, BookMatch? Function(Map) parse) {
+  if (rows is! List) throw const FormatException('书目格式无法识别。');
+  final matches = <BookMatch>[];
+  for (final row in rows.whereType<Map>()) {
+    final match = parse(row);
+    if (match != null && match.title.isNotEmpty) matches.add(match);
+    if (matches.length == 8) break;
+  }
+  return matches;
 }
 
 List<BookMatch> parseBookLookup(String query, Object? response) {
@@ -138,7 +351,7 @@ List<BookMatch> parseBookLookup(String query, Object? response) {
         isbn: isbn,
         pages: _positiveInt(edition['number_of_pages']),
         cover: url?.host == 'covers.openlibrary.org'
-            ? url!.replace(scheme: 'https')
+            ? _coverUri(url!.replace(scheme: 'https').toString())
             : null,
       ),
     ];

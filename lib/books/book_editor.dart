@@ -14,6 +14,7 @@ Future<int?> showBookEditor(
   BuildContext context,
   BookStore store, {
   int? bookId,
+  BookRequest? bookRequest,
 }) {
   final mobile = switch (Theme.of(context).platform) {
     TargetPlatform.android ||
@@ -22,7 +23,12 @@ Future<int?> showBookEditor(
     _ => false,
   };
   final book = bookId == null ? null : store.book(bookId);
-  final form = _BookEditor(store: store, book: book, mobile: mobile);
+  final form = _BookEditor(
+    store: store,
+    book: book,
+    mobile: mobile,
+    bookRequest: bookRequest,
+  );
   if (mobile) {
     return Navigator.of(context).push<int>(
       MaterialPageRoute(fullscreenDialog: true, builder: (_) => form),
@@ -66,10 +72,12 @@ class _BookEditor extends StatefulWidget {
     required this.store,
     required this.book,
     required this.mobile,
+    this.bookRequest,
   });
   final BookStore store;
   final Book? book;
   final bool mobile;
+  final BookRequest? bookRequest;
   @override
   State<_BookEditor> createState() => _BookEditorState();
 }
@@ -136,18 +144,22 @@ class _BookEditorState extends State<_BookEditor> {
           _value(_Field.author),
         ].where((s) => s.isNotEmpty).firstOrNull ??
         '';
-    final match = await showBookLookup(
+    final selection = await showBookLookup(
       context,
       initial: initial,
       searchNow: isbn != null,
+      request: widget.bookRequest,
     );
-    if (match == null || !mounted) return;
+    if (selection == null || !mounted) return;
+    final match = selection.book;
     final values = {
       _Field.title: match.title,
       _Field.author: match.author,
       _Field.publisher: match.publisher,
       _Field.isbn: match.isbn,
       _Field.totalPages: match.pages?.toString() ?? '',
+      _Field.wordCount: selection.wordCount?.toString() ?? '',
+      if (_value(_Field.category).isEmpty) _Field.category: match.category,
     };
     for (final entry in values.entries) {
       if (entry.value.isNotEmpty) _fields[entry.key]!.text = entry.value;
@@ -173,7 +185,9 @@ class _BookEditorState extends State<_BookEditor> {
     });
     try {
       final bytes = remote
-          ? await resizeBookCover(await fetchBookCover(_remoteCover!))
+          ? await resizeBookCover(
+              await fetchBookCover(_remoteCover!, request: widget.bookRequest),
+            )
           : await chooseBookCover();
       if (mounted && bytes != null) setState(() => _cover = bytes);
     } on FormatException catch (e) {
@@ -429,13 +443,13 @@ class _BookEditorState extends State<_BookEditor> {
                       spacing: 8,
                       children: [
                         OutlinedButton.icon(
-                          onPressed: _lookup,
+                          onPressed: _loadingCover ? null : _lookup,
                           icon: const Icon(Icons.search),
                           label: const Text('查找书目'),
                         ),
                         if (Platform.isAndroid)
                           OutlinedButton.icon(
-                            onPressed: _scan,
+                            onPressed: _loadingCover ? null : _scan,
                             icon: const Icon(Icons.qr_code_scanner),
                             label: const Text('扫描 ISBN'),
                           ),
