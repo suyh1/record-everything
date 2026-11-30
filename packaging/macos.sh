@@ -13,7 +13,7 @@ mkdir "$mount"
 # Reserve room for file-system metadata and extended attributes as the app grows.
 app_kib=$(du -sk "$app" | cut -f1)
 size_kib=$((app_kib + 65536))
-hdiutil create -size "${size_kib}k" -fs HFS+ -type UDRW -volname 'Record Everything' "$temp/staging.dmg"
+hdiutil create -size "${size_kib}k" -fs HFS+ -volname 'Record Everything' "$temp/staging.dmg"
 hdiutil attach -nobrowse -mountpoint "$mount" "$temp/staging.dmg"
 trap 'hdiutil detach "$mount" >/dev/null || true' EXIT
 ditto "$app" "$mount/Record Everything.app"
