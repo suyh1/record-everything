@@ -237,35 +237,68 @@ class PortraitPoster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final plate = AspectRatio(
+    final id = workId;
+    final bytes = id == null
+        ? null
+        : context
+              .dependOnInheritedWidgetOfExactType<ArchiveCovers>()
+              ?.lookup(id);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    return AspectRatio(
       aspectRatio: 2 / 3,
-      child: DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: BoxDecoration(
-          border: Border.all(
-            color: archiveInk.withValues(alpha: .09),
-            width: .75,
-          ),
-        ),
-        child: ColoredBox(
-          color: medium.tint,
-          child: LayoutBuilder(
-            builder: (context, box) => MediaArtwork(
-              medium: medium,
-              workId: workId,
-              fit: BoxFit.cover,
-              cacheHeight:
-                  (box.maxHeight * MediaQuery.devicePixelRatioOf(context))
-                      .ceil(),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final cacheHeight = (box.maxHeight * dpr).ceil();
+          final plate = DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              border: Border.all(
+                color: archiveInk.withValues(alpha: .09),
+                width: .75,
+              ),
             ),
-          ),
-        ),
+            child: ColoredBox(
+              color: medium.tint,
+              child: MediaArtwork(
+                medium: medium,
+                workId: workId,
+                fit: BoxFit.cover,
+                cacheHeight: cacheHeight,
+              ),
+            ),
+          );
+          if (heroTag == null || reduced) return plate;
+          return Hero(
+            tag: heroTag!,
+            flightShuttleBuilder: (_, _, _, _, _) => DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                border: Border.all(
+                  color: archiveInk.withValues(alpha: .14),
+                  width: .75,
+                ),
+              ),
+              child: ColoredBox(
+                color: medium.tint,
+                child: bytes == null
+                    ? MediaArtwork(medium: medium, fit: BoxFit.cover)
+                    : Image.memory(
+                        bytes,
+                        cacheHeight: cacheHeight,
+                        fit: BoxFit.cover,
+                        gaplessPlayback: true,
+                        excludeFromSemantics: true,
+                        errorBuilder: (_, _, _) =>
+                            MediaArtwork(medium: medium, fit: BoxFit.cover),
+                      ),
+              ),
+            ),
+            child: plate,
+          );
+        },
       ),
     );
-    if (heroTag == null || MediaQuery.disableAnimationsOf(context)) {
-      return plate;
-    }
-    return Hero(tag: heroTag!, child: plate);
   }
 }
 
@@ -398,6 +431,7 @@ class MediaArtwork extends StatelessWidget {
           cacheHeight: cacheHeight,
           fit: fit ?? (medium == Medium.screen ? BoxFit.cover : BoxFit.contain),
           alignment: alignment,
+          gaplessPlayback: true,
           excludeFromSemantics: true,
           width: double.infinity,
           height: double.infinity,

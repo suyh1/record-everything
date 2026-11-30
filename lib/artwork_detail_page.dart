@@ -60,8 +60,9 @@ class ArtworkDetailPage extends StatelessWidget {
     BuildContext context,
     ImageInfo? artwork,
     double available,
-    bool immersive,
-  ) {
+    bool immersive, {
+    required bool loading,
+  }) {
     final width = (available * .34).clamp(76.0, mobile ? 124.0 : 150.0);
     Widget plate = Container(
       width: width,
@@ -86,9 +87,19 @@ class ArtworkDetailPage extends StatelessWidget {
           width: .75,
         ),
       ),
-      child: artwork == null
-          ? MediaArtwork(medium: medium)
-          : RawImage(image: artwork.image, fit: BoxFit.contain),
+      child: artwork != null
+          ? RawImage(image: artwork.image, fit: BoxFit.contain)
+          : cover != null
+          ? Image.memory(
+              cover!,
+              fit: BoxFit.contain,
+              gaplessPlayback: true,
+              excludeFromSemantics: true,
+              errorBuilder: (_, _, _) => MediaArtwork(medium: medium),
+            )
+          : loading
+          ? const SizedBox.expand()
+          : MediaArtwork(medium: medium),
     );
     if (heroTag != null && !MediaQuery.disableAnimationsOf(context)) {
       plate = Hero(tag: heroTag!, child: plate);
@@ -181,6 +192,7 @@ class ArtworkDetailPage extends StatelessWidget {
                                       portrait,
                                       available,
                                       immersive,
+                                      loading: loading,
                                     )
                                   : _title(immersive),
                             ),
@@ -312,7 +324,8 @@ class ArtworkDetailPage extends StatelessWidget {
             artwork,
             loading: pending || loadingRemote,
             showCover: artwork == null
-                ? medium == Medium.book
+                ? (medium == Medium.book ||
+                      (!preferPortrait && cover != null && backdrop == null))
                 : (!preferPortrait && oriented == null),
           );
         },

@@ -405,4 +405,42 @@ void main() {
     );
     expect(sheetReduced.snap, isFalse);
   });
+
+  testWidgets(
+    'opening a work with a local cover never flashes the default stock poster during Hero flight',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1120, 820);
+      addTearDown(tester.view.reset);
+
+      final coverBytes = (await tester.runAsync(
+        () => _solidPng(const Color(0xff2c4f9c), 200, 300),
+      ))!;
+      final library = Library(sqlite3.openInMemory());
+      addTearDown(library.db.close);
+      final books = BookStore(library);
+      books.saveBook(title: '封面不闪', totalPages: 240, cover: coverBytes);
+
+      await tester.pumpWidget(
+        ArchiveApp(
+          library: library,
+          home: LibraryPage(library: library, bookStore: books),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('封面不闪').first);
+      // Inspect frame 0 and mid-flight frames during the Hero push transition.
+      for (final step in [Duration.zero, const Duration(milliseconds: 50), const Duration(milliseconds: 120)]) {
+        await tester.pump(step);
+        final stockImages = tester
+            .widgetList<Image>(find.byType(Image))
+            .where((img) => img.image is AssetImage);
+        expect(stockImages, isEmpty);
+      }
+      await tester.pumpAndSettle();
+      expect(find.byType(ArtworkDetailPage), findsOneWidget);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
 }
