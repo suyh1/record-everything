@@ -2,7 +2,8 @@
 set -euo pipefail
 adb shell svc wifi disable
 adb shell svc data disable
-adb install dist/*.apk
+apk="dist/record-everything-${VERSION:?}-android-x86_64.apk"
+adb install "$apk"
 adb shell am start -W -n io.github.suyh1.record_everything/.MainActivity
 for attempt in {1..15}; do
   if adb shell uiautomator dump /sdcard/window.xml >/dev/null &&

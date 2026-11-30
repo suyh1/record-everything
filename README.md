@@ -12,7 +12,13 @@
 | 三类媒体的交付范围、参考产品及后续规划 | [功能设计](docs/product.md) |
 | 桌面与移动端布局、组件、九条动效准则与验收 | [UI 设计](docs/ui.md) |
 | Flutter、SQLite、运行时依赖和数据模型 | [技术方案](docs/architecture.md) |
-| 五种安装包、自包含范围、签名、离线启动验证与 Release | [打包和发布](docs/release.md) · [GitHub Actions](.github/workflows/packages.yml) |
+| 五个构建目标、七个安装文件、签名与离线启动验证 | [打包和发布](docs/release.md) · [GitHub Actions](.github/workflows/packages.yml) |
+
+## 选择安装包
+
+五个构建目标共产出七个安装文件。Windows x64、Linux amd64、Linux arm64 和 Apple Silicon macOS 各有一个桌面安装包。Android 按设备架构提供三个独立 APK，选择其中一个安装即可。
+
+多数现代 Android 手机选择文件名以 `-android-arm64-v8a.apk` 结尾的版本。32 位 ARM 系统选择 `-android-armeabi-v7a.apk`，x86_64 设备或模拟器选择 `-android-x86_64.apk`。如需确认设备支持的 ABI，可按[打包和发布说明](docs/release.md#选择-android-安装包)查询。试包见 [Actions](https://github.com/suyh1/record-everything/actions/workflows/packages.yml)，正式安装文件见 [Releases](https://github.com/suyh1/record-everything/releases)。
 
 ## 从源码运行
 
@@ -26,6 +32,6 @@ flutter test
 flutter run
 ```
 
-构建目标为 Windows x64、Linux amd64/arm64、Apple Silicon macOS 和 Android。仓库提供 EXE、DEB、DMG、APK 的打包流程，iOS 样式通过 Flutter 平台配置验证，iOS 原生工程与安装包待接入。试包在 [Actions](https://github.com/suyh1/record-everything/actions/workflows/packages.yml) 中，正式版本发布到 [Releases](https://github.com/suyh1/record-everything/releases)。
+iOS 样式通过 Flutter 平台配置验证，iOS 原生工程与安装包待接入。
 
 项目代码使用 [MIT License](LICENSE)，内置 Noto Sans SC 字体使用 [SIL Open Font License](assets/fonts/OFL.txt)。
