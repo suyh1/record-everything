@@ -1,7 +1,7 @@
 name: record_everything
 description: "An offline library for books, films, shows, and games."
 publish_to: 'none'
-version: 0.4.1+8
+version: 0.4.2+9
 
 environment:
   sdk: ^3.14.0
