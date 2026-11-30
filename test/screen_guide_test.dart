@@ -200,8 +200,9 @@ void main() {
       );
       final lookup = PosterLookup(
         request: (uri, _, {bearer}) async {
-          if (uri.host == 'www.themoviedb.org')
+          if (uri.host == 'www.themoviedb.org') {
             throw const SocketException('offline');
+          }
           expect(uri.toString(), 'https://m.douban.com/movie/subject/12/');
           return utf8.encode(
             '<meta property="og:url" content="$uri">'
