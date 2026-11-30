@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:record_everything/archive_style.dart';
 import 'package:record_everything/desktop_library.dart';
 import 'package:record_everything/entry_editor.dart';
 import 'package:record_everything/library.dart';
@@ -61,6 +62,64 @@ void main() {
       await tester.enterText(field, '');
       await tapControl(tester, find.text('应用'));
       expect(store.savedToken, isEmpty);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.windows,
+    }),
+  );
+
+  testWidgets(
+    'all catalogue thumbnails and detail previews stay compact',
+    (tester) async {
+      final mobile = defaultTargetPlatform == TargetPlatform.android;
+      final library = Library(sqlite3.openInMemory());
+      for (final medium in Medium.values) {
+        library.save(medium, '${medium.label}样本', '');
+      }
+      await openTestLibrary(
+        tester,
+        library: library,
+        size: mobile ? const Size(390, 844) : const Size(1280, 800),
+      );
+
+      void checkThumbnails() {
+        final thumbnails = find.byType(CatalogThumbnail);
+        expect(thumbnails, findsWidgets);
+        for (final thumb in thumbnails.evaluate()) {
+          final size = tester.getSize(
+            find.byElementPredicate((e) => identical(e, thumb)),
+          );
+          expect(size.width, lessThanOrEqualTo(40));
+          expect(size.height, lessThanOrEqualTo(60));
+        }
+      }
+
+      checkThumbnails();
+      if (mobile) {
+        await tester.drag(
+          find.byKey(const ValueKey('catalog-shelf')),
+          const Offset(-320, 0),
+        );
+        await tester.pumpAndSettle();
+        checkThumbnails();
+      } else {
+        await tapControl(tester, find.byKey(const ValueKey('view-list')));
+        checkThumbnails();
+      }
+      for (final medium in Medium.values) {
+        await tapControl(tester, find.byKey(ValueKey('filter-${medium.name}')));
+        if (medium == Medium.book &&
+            find.byTooltip('封面视图').evaluate().isNotEmpty) {
+          await tapControl(tester, find.byTooltip('封面视图'));
+        }
+        final title = find.text('${medium.label}样本').last;
+        await tester.ensureVisible(title);
+        checkThumbnails();
+        await tapControl(tester, title);
+        expect(tester.getSize(find.byType(PosterPreview)), const Size(76, 114));
+        await tapControl(tester, find.byType(BackButton));
+      }
     },
     variant: const TargetPlatformVariant({
       TargetPlatform.android,

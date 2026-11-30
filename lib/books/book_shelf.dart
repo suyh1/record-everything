@@ -609,27 +609,6 @@ String _position(Book b, ReadingProgress p) {
   };
 }
 
-class _Thumbnail extends StatelessWidget {
-  const _Thumbnail(this.book, {this.width = 48, this.height = 66});
-  final Book book;
-  final double width, height;
-  @override
-  Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(4),
-      child: SizedBox(
-        width: width,
-        height: height,
-        child: MediaArtwork(
-          medium: Medium.book,
-          workId: book.id,
-          cacheWidth: (width * MediaQuery.devicePixelRatioOf(context)).ceil(),
-        ),
-      ),
-    );
-  }
-}
-
 class _ReadingCard extends StatelessWidget {
   const _ReadingCard({
     required this.book,
@@ -657,7 +636,7 @@ class _ReadingCard extends StatelessWidget {
       padding: EdgeInsets.all(wide ? 24 : 18),
       child: Row(
         children: [
-          _Thumbnail(book, width: wide ? 85 : 62, height: wide ? 118 : 85),
+          CatalogThumbnail(medium: Medium.book, workId: book.id),
           const SizedBox(width: 16),
           Expanded(
             child: Column(
@@ -847,14 +826,7 @@ class _Welcome extends StatelessWidget {
     ),
     child: Row(
       children: [
-        const SizedBox(
-          width: 72,
-          height: 98,
-          child: ClipRRect(
-            borderRadius: BorderRadius.all(Radius.circular(5)),
-            child: MediaArtwork(medium: Medium.book),
-          ),
-        ),
+        const CatalogThumbnail(medium: Medium.book),
         const SizedBox(width: 16),
         Expanded(
           child: Column(
@@ -943,30 +915,18 @@ class _BookTile extends StatelessWidget {
       ),
       child: InkWell(
         onTap: onOpen,
-        child: tiled
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Ink(
-                    color: const Color(0xffefede8),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    child: Center(
-                      child: _Thumbnail(book, width: 79, height: 106),
-                    ),
-                  ),
-                  Padding(padding: const EdgeInsets.all(12), child: details),
-                ],
-              )
-            : Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Row(
-                  children: [
-                    _Thumbnail(book),
-                    const SizedBox(width: 12),
-                    Expanded(child: details),
-                  ],
-                ),
-              ),
+        child: Padding(
+          padding: tiled
+              ? const EdgeInsets.all(10)
+              : const EdgeInsets.symmetric(vertical: 10),
+          child: Row(
+            children: [
+              CatalogThumbnail(medium: Medium.book, workId: book.id),
+              const SizedBox(width: 10),
+              Expanded(child: details),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -403,29 +403,23 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
     );
   }
 
-  Widget _hero({required bool landscape}) {
-    final local = poster;
-    final cover = local == null
-        ? const MediaArtwork(medium: Medium.screen)
-        : Image.memory(local, fit: BoxFit.contain);
-    final url = guide?.backdrop ?? '';
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(6),
-      child: AspectRatio(
-        aspectRatio: landscape ? (widget.mobile ? 2.25 : 3) : 2 / 3,
-        child: ColoredBox(
-          color: const Color(0xff252525),
-          child: landscape && url.isNotEmpty
-              ? Image.network(
-                  url,
-                  fit: BoxFit.cover,
-                  frameBuilder: (_, child, frame, _) =>
-                      frame == null ? cover : child,
-                  errorBuilder: (_, _, _) => cover,
-                )
-              : cover,
-        ),
-      ),
+  Widget _artwork() {
+    final backdrop = guide?.backdrop ?? '';
+    return Wrap(
+      spacing: 12,
+      runSpacing: 8,
+      children: [
+        PosterPreview(medium: Medium.screen, bytes: poster),
+        if (backdrop.isNotEmpty)
+          Image.network(
+            backdrop,
+            width: posterPreviewSize.height,
+            height: posterPreviewSize.width,
+            fit: BoxFit.cover,
+            semanticLabel: '影视剧照',
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          ),
+      ],
     );
   }
 
@@ -641,7 +635,7 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
                       child: ListView(
                         padding: const EdgeInsets.fromLTRB(26, 12, 20, 32),
                         children: [
-                          _hero(landscape: false),
+                          _artwork(),
                           const SizedBox(height: 18),
                           _identity(),
                         ],
@@ -651,13 +645,7 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
                     Expanded(
                       child: ListView(
                         padding: const EdgeInsets.fromLTRB(26, 12, 32, 40),
-                        children: [
-                          if (guide?.backdrop.isNotEmpty == true) ...[
-                            _hero(landscape: true),
-                            const SizedBox(height: 22),
-                          ],
-                          _content(),
-                        ],
+                        children: [_content()],
                       ),
                     ),
                   ],
@@ -673,7 +661,7 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
               32,
             ),
             children: [
-              _hero(landscape: true),
+              _artwork(),
               const SizedBox(height: 14),
               _identity(),
               const SizedBox(height: 22),

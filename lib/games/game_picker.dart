@@ -164,7 +164,7 @@ class _GamePickerState extends State<GamePicker> {
               key: ValueKey(preview.thumb),
               lookup: widget.lookup,
               uri: preview.thumb,
-              width: 76,
+              width: posterPreviewSize.width,
             ),
             const SizedBox(width: 14),
             Expanded(

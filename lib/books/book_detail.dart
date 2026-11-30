@@ -721,21 +721,7 @@ class _Profile extends StatelessWidget {
   final ValueChanged<BookNoteKind> onNotes;
   @override
   Widget build(BuildContext context) {
-    final cover = book.cover;
-    final art = ClipRRect(
-      borderRadius: BorderRadius.circular(7),
-      child: AspectRatio(
-        aspectRatio: .77,
-        child: cover == null
-            ? const MediaArtwork(medium: Medium.book)
-            : Image.memory(
-                cover,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) =>
-                    const MediaArtwork(medium: Medium.book),
-              ),
-      ),
-    );
+    final art = PosterPreview(medium: Medium.book, bytes: book.cover);
     final title = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -783,16 +769,13 @@ class _Profile extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(width: 80, child: art),
+              art,
               const SizedBox(width: 16),
               Expanded(child: title),
             ],
           )
         else ...[
-          Align(
-            alignment: Alignment.centerLeft,
-            child: SizedBox(width: 125, child: art),
-          ),
+          Align(alignment: Alignment.centerLeft, child: art),
           const SizedBox(height: 16),
           title,
         ],

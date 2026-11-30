@@ -652,7 +652,7 @@ class _CoverState extends State<_Cover> {
           onHover: (value) => setState(() => _hovered = value),
           onFocusChange: (value) => setState(() => _focused = value),
           hoverColor: Colors.transparent,
-          focusColor: Colors.transparent,
+          focusColor: widget.medium.tint,
           borderRadius: BorderRadius.circular(8),
           child: ExcludeSemantics(
             child: Column(
@@ -689,68 +689,12 @@ class _CoverState extends State<_Cover> {
                       ),
                     );
                   },
-                  child: AspectRatio(
-                    aspectRatio: 1.14,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: MediaArtwork(
-                            medium: widget.medium,
-                            workId: entry?.id,
-                          ),
-                        ),
-                        IgnorePointer(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: _focused
-                                    ? archiveInk
-                                    : archiveInk.withValues(alpha: .10),
-                                width: _focused ? 2 : 1,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                  child: CatalogCoverRow(
+                    medium: widget.medium,
+                    workId: entry?.id,
+                    title: title,
+                    caption: entry?.medium.label ?? '',
                   ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: archiveInk,
-                          fontSize: 20,
-                          height: 1.35,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    if (entry == null)
-                      Icon(
-                        Icons.add_rounded,
-                        size: 20,
-                        color: active ? archiveAccent : archiveInk,
-                      )
-                    else
-                      Text(
-                        entry.medium.label,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: archiveMuted,
-                        ),
-                      ),
-                  ],
                 ),
                 if (entry != null && entry.note.isNotEmpty) ...[
                   const SizedBox(height: 4),
@@ -840,7 +784,10 @@ class _CompactList extends StatelessWidget {
                               flex: 5,
                               child: Row(
                                 children: [
-                                  MediaMark(medium: entry.medium, size: 38),
+                                  CatalogThumbnail(
+                                    medium: entry.medium,
+                                    workId: entry.id,
+                                  ),
                                   const SizedBox(width: 12),
                                   Expanded(
                                     child: Padding(

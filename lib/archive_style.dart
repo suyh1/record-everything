@@ -12,6 +12,8 @@ const archiveMuted = Color(0xff62625f);
 const archiveLine = Color(0xffdfded8);
 
 const archiveSurface = Color(0xffffffff);
+const posterThumbnailSize = Size(40, 60);
+const posterPreviewSize = Size(76, 114);
 
 extension MediaAppearance on Medium {
   IconData get icon => switch (this) {
@@ -161,6 +163,116 @@ class ArchiveCovers extends InheritedWidget {
   @override
   bool updateShouldNotify(ArchiveCovers oldWidget) =>
       revision != oldWidget.revision;
+}
+
+class CatalogThumbnail extends StatelessWidget {
+  const CatalogThumbnail({super.key, required this.medium, this.workId});
+  final Medium medium;
+  final int? workId;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.fromSize(
+    size: posterThumbnailSize,
+    child: ColoredBox(
+      color: medium.tint,
+      child: MediaArtwork(
+        medium: medium,
+        workId: workId,
+        cacheWidth:
+            (posterThumbnailSize.width * MediaQuery.devicePixelRatioOf(context))
+                .ceil(),
+      ),
+    ),
+  );
+}
+
+class PosterPreview extends StatelessWidget {
+  const PosterPreview({super.key, required this.medium, required this.bytes});
+  final Medium medium;
+  final Uint8List? bytes;
+
+  @override
+  Widget build(BuildContext context) {
+    final image = bytes;
+    final fallback = MediaArtwork(medium: medium);
+    return SizedBox.fromSize(
+      size: posterPreviewSize,
+      child: ColoredBox(
+        color: medium.tint,
+        child: image == null
+            ? fallback
+            : Image.memory(
+                image,
+                fit: BoxFit.contain,
+                cacheWidth:
+                    (posterPreviewSize.width *
+                            MediaQuery.devicePixelRatioOf(context))
+                        .ceil(),
+                semanticLabel: '${medium.label}封面',
+                errorBuilder: (_, _, _) => fallback,
+              ),
+      ),
+    );
+  }
+}
+
+class CatalogCoverRow extends StatelessWidget {
+  const CatalogCoverRow({
+    super.key,
+    required this.medium,
+    this.workId,
+    required this.title,
+    this.caption = '',
+  });
+  final Medium medium;
+  final int? workId;
+  final String title, caption;
+
+  static double heightOf(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context);
+    return math.max(
+      posterThumbnailSize.height,
+      scale.scale(18) * 2 * 1.25 + scale.scale(14) * 1.4,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      CatalogThumbnail(medium: medium, workId: workId),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: archiveInk,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                height: 1.25,
+              ),
+            ),
+            if (caption.isNotEmpty)
+              Text(
+                caption,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: archiveMuted,
+                  fontSize: 14,
+                  height: 1.4,
+                ),
+              ),
+          ],
+        ),
+      ),
+    ],
+  );
 }
 
 /// Each still life identifies a medium, independent of the work's own cover.

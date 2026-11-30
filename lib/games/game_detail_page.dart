@@ -60,20 +60,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
   @override
   Widget build(BuildContext context) {
     final subject = detail.subject;
-    final cover = AspectRatio(
-      aspectRatio: 2 / 3,
-      child: ColoredBox(
-        color: Medium.game.tint,
-        child: detail.cover == null
-            ? const MediaArtwork(medium: Medium.game)
-            : Image.memory(
-                detail.cover!,
-                fit: BoxFit.contain,
-                cacheWidth: 540,
-                semanticLabel: '游戏封面',
-              ),
-      ),
-    );
+    final cover = PosterPreview(medium: Medium.game, bytes: detail.cover);
     final info = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -213,19 +200,19 @@ class _GameDetailPageState extends State<GameDetailPage> {
                         ? Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              SizedBox(
-                                width: box.maxWidth >= 1000 ? 250 : 195,
-                                child: cover,
-                              ),
-                              const SizedBox(width: 32),
+                              cover,
+                              const SizedBox(width: 20),
                               Expanded(child: content),
                             ],
                           )
                         : Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Center(child: SizedBox(width: 165, child: cover)),
-                              const SizedBox(height: 20),
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: cover,
+                              ),
+                              const SizedBox(height: 12),
                               content,
                             ],
                           ),

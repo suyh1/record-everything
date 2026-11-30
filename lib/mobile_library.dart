@@ -225,7 +225,6 @@ class _CollectionState extends State<_Collection> {
         ),
         medium: medium,
         entry: entry,
-        active: index == active,
         onEdit: widget.onEdit,
       );
     }
@@ -278,16 +277,9 @@ class _CollectionState extends State<_Collection> {
           ),
         ),
         SliverToBoxAdapter(
-          child: LayoutBuilder(
-            builder: (context, size) {
-              final short = MediaQuery.sizeOf(context).height < 500;
-              final height = math.max(
-                (size.maxWidth * (empty ? .76 : .62)).clamp(
-                  170.0,
-                  short ? 195.0 : 340.0,
-                ),
-                MediaQuery.textScalerOf(context).scale(26) * 2.8 + 48,
-              );
+          child: Builder(
+            builder: (context) {
+              final height = CatalogCoverRow.heightOf(context) + 12;
               if (count == 1) {
                 return Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -449,103 +441,28 @@ class _Cover extends StatelessWidget {
     super.key,
     required this.medium,
     required this.entry,
-    required this.active,
     required this.onEdit,
   });
   final Medium medium;
   final Entry? entry;
-  final bool active;
   final _OpenEditor onEdit;
 
   @override
   Widget build(BuildContext context) {
     final work = entry;
     final title = work?.title ?? '添加${medium.label}';
-    final corner = BorderRadius.circular(8);
     return Semantics(
       button: true,
-      label: work == null
-          ? '添加${medium.label}'
-          : '编辑${medium.label}作品，${work.title}',
+      label: work == null ? title : '打开${medium.label}作品，$title',
       excludeSemantics: true,
       onTap: () => onEdit(context, work, medium),
-      child: ClipRRect(
-        borderRadius: corner,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            MediaArtwork(medium: medium, workId: work?.id),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: [0, .42, 1],
-                  colors: [
-                    Color(0x0d000000),
-                    Color(0x20000000),
-                    Color(0xdd000000),
-                  ],
-                ),
-              ),
-            ),
-            Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: () => onEdit(context, work, medium),
-                child: active
-                    ? Align(
-                        alignment: Alignment.bottomCenter,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(15, 0, 15, 16),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (work != null)
-                                      Text(
-                                        medium.label,
-                                        style: const TextStyle(
-                                          fontSize: 14,
-                                          height: 1.3,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                    Text(
-                                      title,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 26,
-                                        fontWeight: FontWeight.w700,
-                                        height: 1.22,
-                                        letterSpacing: -.75,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Icon(
-                                work == null
-                                    ? Icons.add_rounded
-                                    : Icons.arrow_outward_rounded,
-                                size: 22,
-                                color: Colors.white,
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                    : null,
-              ),
-            ),
-          ],
+      child: InkWell(
+        onTap: () => onEdit(context, work, medium),
+        child: CatalogCoverRow(
+          medium: medium,
+          workId: work?.id,
+          title: title,
+          caption: work == null ? '' : medium.label,
         ),
       ),
     );
@@ -574,7 +491,7 @@ class _CatalogLine extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Row(
                 children: [
-                  MediaMark(medium: entry.medium, size: 42),
+                  CatalogThumbnail(medium: entry.medium, workId: entry.id),
                   const SizedBox(width: 13),
                   Expanded(
                     child: Column(

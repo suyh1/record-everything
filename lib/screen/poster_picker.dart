@@ -267,9 +267,8 @@ class _PosterPickerState extends State<PosterPicker> {
                     horizontal: 2,
                     vertical: 5,
                   ),
-                  leading: SizedBox(
-                    width: 40,
-                    height: 60,
+                  leading: SizedBox.fromSize(
+                    size: posterThumbnailSize,
                     child: ColoredBox(
                       color: archiveLine,
                       child: FutureBuilder<Uint8List>(

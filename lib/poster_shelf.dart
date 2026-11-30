@@ -57,7 +57,7 @@ class _PosterShelfState extends State<PosterShelf> {
           1,
           7,
         );
-        final cellWidth = (width - (columns - 1) * 20) / columns;
+        final rowHeight = CatalogCoverRow.heightOf(context) + 8;
         final inset = EdgeInsets.symmetric(horizontal: gutter);
         return CustomScrollView(
           slivers: [
@@ -158,13 +158,7 @@ class _PosterShelfState extends State<PosterShelf> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (entries.isEmpty) ...[
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 480),
-                          child: AspectRatio(
-                            aspectRatio: 2.4,
-                            child: MediaArtwork(medium: widget.medium),
-                          ),
-                        ),
+                        CatalogThumbnail(medium: widget.medium),
                         const SizedBox(height: 16),
                       ],
                       Text(
@@ -217,10 +211,9 @@ class _PosterShelfState extends State<PosterShelf> {
                           contentPadding: const EdgeInsets.symmetric(
                             vertical: 6,
                           ),
-                          leading: SizedBox(
-                            width: 40,
-                            height: 60,
-                            child: _Poster(entry),
+                          leading: CatalogThumbnail(
+                            medium: entry.medium,
+                            workId: entry.id,
                           ),
                           title: Text(
                             entry.title,
@@ -254,41 +247,18 @@ class _PosterShelfState extends State<PosterShelf> {
                     crossAxisCount: columns,
                     crossAxisSpacing: 20,
                     mainAxisSpacing: 15,
-                    mainAxisExtent: cellWidth * 1.5 + scale.scale(70) + 12,
+                    mainAxisExtent: rowHeight,
                   ),
                   itemBuilder: (context, index) {
                     final entry = visible[index];
                     return InkWell(
                       key: ValueKey(entry.id),
                       onTap: () => widget.onEdit(context, entry),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          AspectRatio(
-                            aspectRatio: 2 / 3,
-                            child: _Poster(entry),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            entry.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 19,
-                              height: 1.22,
-                            ),
-                          ),
-                          Text(
-                            widget.caption(entry.id),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: archiveMuted,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
+                      child: CatalogCoverRow(
+                        medium: entry.medium,
+                        workId: entry.id,
+                        title: entry.title,
+                        caption: widget.caption(entry.id),
                       ),
                     );
                   },
@@ -308,20 +278,6 @@ class _PosterShelfState extends State<PosterShelf> {
   }
 }
 
-class _Poster extends StatelessWidget {
-  const _Poster(this.entry);
-  final Entry entry;
-  @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: archiveLine,
-    child: MediaArtwork(
-      medium: entry.medium,
-      workId: entry.id,
-      cacheWidth: 500,
-    ),
-  );
-}
-
 class _PosterPages extends StatefulWidget {
   const _PosterPages({
     super.key,
@@ -337,7 +293,7 @@ class _PosterPages extends StatefulWidget {
 }
 
 class _PosterPagesState extends State<_PosterPages> {
-  final _pages = PageController(viewportFraction: .74, keepPage: false);
+  final _pages = PageController(viewportFraction: .86, keepPage: false);
   int _page = 0;
   @override
   void dispose() {
@@ -361,42 +317,36 @@ class _PosterPagesState extends State<_PosterPages> {
   Widget build(BuildContext context) {
     final index = _page.clamp(0, widget.entries.length - 1);
     final entry = widget.entries[index];
-    final caption = widget.caption(entry.id);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LayoutBuilder(
-          builder: (context, box) {
-            final height = math.min(
-              (box.maxWidth * .74 - 14) * 1.5,
-              MediaQuery.sizeOf(context).height * .49,
-            );
-            return SizedBox(
-              height: height,
-              child: PageView.builder(
-                controller: _pages,
-                itemCount: widget.entries.length,
-                allowImplicitScrolling: true,
-                onPageChanged: (value) => setState(() => _page = value),
-                itemBuilder: (context, i) {
-                  final item = widget.entries[i];
-                  return Center(
-                    child: AspectRatio(
-                      aspectRatio: 2 / 3,
-                      child: Semantics(
-                        button: true,
-                        label: '查看${item.title}详情',
-                        child: InkWell(
-                          onTap: () => widget.onEdit(context, item),
-                          child: _Poster(item),
-                        ),
-                      ),
+        Padding(
+          padding: const EdgeInsets.only(left: 18),
+          child: SizedBox(
+            height: CatalogCoverRow.heightOf(context) + 8,
+            child: PageView.builder(
+              controller: _pages,
+              itemCount: widget.entries.length,
+              allowImplicitScrolling: true,
+              padEnds: false,
+              onPageChanged: (value) => setState(() => _page = value),
+              itemBuilder: (context, i) {
+                final item = widget.entries[i];
+                return Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: InkWell(
+                    onTap: () => widget.onEdit(context, item),
+                    child: CatalogCoverRow(
+                      medium: item.medium,
+                      workId: item.id,
+                      title: item.title,
+                      caption: widget.caption(item.id),
                     ),
-                  );
-                },
-              ),
-            );
-          },
+                  ),
+                );
+              },
+            ),
+          ),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(22, 12, 22, 0),
@@ -425,25 +375,6 @@ class _PosterPagesState extends State<_PosterPages> {
                       icon: const Icon(Icons.chevron_right),
                     ),
                   ],
-                ),
-              InkWell(
-                onTap: () => widget.onEdit(context, entry),
-                child: Text(
-                  entry.title,
-                  style: const TextStyle(
-                    fontSize: 28,
-                    height: 1.28,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              if (caption.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 5),
-                  child: Text(
-                    caption,
-                    style: const TextStyle(color: archiveMuted),
-                  ),
                 ),
               if (entry.note.isNotEmpty)
                 Padding(
