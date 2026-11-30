@@ -1,6 +1,6 @@
 # GitHub Actions 打包与发布
 
-推送到 main 或在 Actions 页面选择 main 后点 **Run workflow**，会构建四个桌面安装包和三个 Android APK，共七个安装文件。五个构建目标共享同一个 Git 提交、Flutter 版本和依赖锁文件。推送与 `pubspec.yaml` 版本相符的 `v主.次.修订` 标签后，进入 GitHub Releases 发布作业。[Build installers](../.github/workflows/packages.yml)
+日常开发以提交和推送代码结束。需要安装包时，在 Actions 的 **Build installers** 页面选择目标分支，点 **Run workflow**，保留默认的打包选项。工作流从同一个 Git 提交构建并验证四个桌面安装包和三个 Android APK，使用同一 Flutter 版本和依赖锁文件。[Build installers](../.github/workflows/packages.yml)
 
 | 目标与产物 | 构建环境 | 安装包内的内容与运行基线 |
 | --- | --- | --- |
@@ -33,11 +33,11 @@ Linux 启动器在有可读 GPU 设备时启用 OpenGL，在无 GPU 的远程桌
 
 ## 正式发版
 
-递增 `pubspec.yaml` 的版本和 Android 构建号，推送到 main。等待这次 push 触发的 **Build installers** 工作流成功，记下完整提交 SHA 和运行编号。发布标签采用 `v主.次.修订`，必须指向这次通过检查的提交。Android 的四项签名 secrets 全部存在时使用自动签名，全部为空时使用离线签名，只配置了一部分时检查会失败。
+收到正式发布请求后，递增 `pubspec.yaml` 的版本和 Android 构建号，推送到 main，手动运行 `gh workflow run packages.yml --ref main`。待验证通过后，记下完整提交 SHA 和运行编号，将与版本相符的 `v主.次.修订` 标签推送到该提交。Android 的四项签名 secrets 全部存在时使用自动签名，全部为空时使用离线签名，只配置了一部分时检查会失败。
 
 ### Actions 自动签名
 
-仓库的 **Settings → Secrets and variables → Actions** 已配置全部四项签名资料时，标签工作流继续使用长期发行密钥构建并签名三个 APK。
+仓库的 **Settings → Secrets and variables → Actions** 已配置全部四项签名资料时，手动运行 `gh workflow run packages.yml --ref <版本标签> -f publish=true`。工作流使用长期发行密钥构建并签名三个 APK，验证通过后发布到 GitHub Releases。
 
 | Secret | 内容 |
 | --- | --- |
@@ -77,7 +77,7 @@ for abi in armeabi-v7a arm64-v8a x86_64; do
 done
 ```
 
-3. 在 GitHub Releases 中为本次版本准备草稿，选择对应标签和目标提交，把 `signed-apks/` 中三个同名 APK 作为草稿资产上传，保存草稿。将指向上述提交的版本标签推送到 GitHub，触发正式发布工作流。若此前已推送标签并因缺少草稿或 APK 失败，补齐草稿后在该标签的 Actions 运行中选择 **Re-run all jobs**。
+3. 在 GitHub Releases 中为本次版本准备草稿，选择已推送的版本标签，把 `signed-apks/` 中三个同名 APK 作为草稿资产上传，保存草稿。手动运行 `gh workflow run packages.yml --ref <版本标签> -f publish=true`。若本次运行因缺少草稿或 APK 失败，补齐草稿后在该次 Actions 运行中选择 **Re-run all jobs**。
 4. 工作流按提交 SHA 查找成功的 main 工作流，逐个 ABI 比对 main 产物与草稿 APK 的非签名载荷，包括应用代码、资源和原生库。签名本身会改变 APK 的文件哈希，因此载荷比对与发行身份核对分别进行。Actions 用 `apksigner` 验证正式签名，并比对仓库登记的发行证书 SHA-256 指纹。
 5. 校验通过的正式 APK 再进入原生包检查。工作流逐个 ABI 检查原生库、应用标识、版本与对齐，并在 x86_64 模拟器离线安装、启动正式的 x86_64 APK。若证书或载荷不匹配，检查草稿标签、main 运行的 SHA、对应架构及签名所用的原密钥，修正草稿后选择 **Re-run all jobs**，让工作流重新下载草稿资产。
 
