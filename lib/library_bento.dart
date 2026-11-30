@@ -41,6 +41,10 @@ class LibraryBento extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (items.isEmpty) return const SizedBox.shrink();
+    final scale = (MediaQuery.textScalerOf(context).scale(16) / 16).clamp(
+      1.0,
+      2.0,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -69,13 +73,13 @@ class LibraryBento extends StatelessWidget {
         const SizedBox(height: 10),
         if (mobile)
           SizedBox(
-            height: 118,
+            height: 132 * scale,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: items.length,
               separatorBuilder: (_, _) => const SizedBox(width: 12),
               itemBuilder: (context, index) => SizedBox(
-                width: 268,
+                width: 272,
                 child: _BentoCard(
                   item: items[index],
                   primary: index == 0,
@@ -117,7 +121,7 @@ class LibraryBento extends StatelessWidget {
                 );
               }
               return SizedBox(
-                height: secondary.length > 1 ? 216 : 196,
+                height: (secondary.length > 1 ? 256 : 236) * scale,
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -200,11 +204,18 @@ class _BentoCard extends StatelessWidget {
           focusColor: item.entry.medium.tint,
           onTap: () => onOpen(anchor, item.entry),
           child: Padding(
-            padding: EdgeInsets.all(mobile ? 12 : (primary ? 18 : 14)),
+            padding: mobile
+                ? const EdgeInsets.all(12)
+                : (primary
+                      ? const EdgeInsets.all(18)
+                      : const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        )),
             child: Row(
               children: [
                 SizedBox(
-                  width: mobile ? 56 : (primary ? 78 : 52),
+                  width: mobile ? 56 : (primary ? 82 : 52),
                   child: PortraitPoster(
                     medium: item.entry.medium,
                     workId: item.entry.id,
@@ -213,6 +224,7 @@ class _BentoCard extends StatelessWidget {
                 SizedBox(width: mobile ? 12 : 14),
                 Expanded(
                   child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -233,6 +245,7 @@ class _BentoCard extends StatelessWidget {
                               item.badge,
                               style: TextStyle(
                                 fontSize: 11,
+                                height: 1.2,
                                 fontWeight: FontWeight.w700,
                                 color: dark
                                     ? const Color(0xffe9c8b4)
@@ -242,13 +255,14 @@ class _BentoCard extends StatelessWidget {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 5),
                       Text(
                         item.entry.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: primary && !mobile ? 19 : 16,
+                          height: 1.25,
                           fontWeight: FontWeight.w700,
                           color: dark ? Colors.white : archiveInk,
                         ),
@@ -261,13 +275,14 @@ class _BentoCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 13,
+                            height: 1.25,
                             color: dark ? Colors.white70 : archiveMuted,
                             fontFeatures: archiveTabularFigures,
                           ),
                         ),
                       ],
                       if (item.progress != null) ...[
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 7),
                         ClipRRect(
                           borderRadius: BorderRadius.circular(3),
                           child: LinearProgressIndicator(
