@@ -183,7 +183,7 @@ class MediaArtwork extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final id = workId;
-    if (medium != Medium.game && id != null) {
+    if (id != null) {
       final bytes = context
           .dependOnInheritedWidgetOfExactType<ArchiveCovers>()
           ?.lookup(id);
@@ -191,7 +191,7 @@ class MediaArtwork extends StatelessWidget {
         return Image.memory(
           bytes,
           cacheWidth: cacheWidth,
-          fit: medium == Medium.book ? BoxFit.contain : fit,
+          fit: medium == Medium.screen ? fit : BoxFit.contain,
           alignment: alignment,
           excludeFromSemantics: true,
           width: double.infinity,

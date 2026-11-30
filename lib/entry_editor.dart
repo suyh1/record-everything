@@ -7,6 +7,9 @@ import 'package:sqlite3/sqlite3.dart' show SqliteException;
 
 import 'archive_style.dart';
 import 'books/book_cover.dart' show chooseBookCover;
+import 'games/game_editor_fields.dart';
+import 'games/game_lookup.dart';
+import 'games/game_store.dart';
 import 'library.dart';
 import 'screen/poster_lookup.dart';
 import 'screen/poster_picker.dart';
@@ -22,6 +25,10 @@ Future<int?> showEntryEditor({
   required Medium medium,
   required bool mobile,
   Entry? entry,
+  GameStore? games,
+  GameLookup gameLookup = const GameLookup(),
+  GameRun? gameRun,
+  bool findGameOnOpen = false,
 }) {
   final navigator = Navigator.of(context);
   final box = anchor.findRenderObject();
@@ -62,6 +69,10 @@ Future<int?> showEntryEditor({
         screens: screens,
         posters: posters,
         screenInfo: screenInfo,
+        games: games,
+        gameLookup: gameLookup,
+        gameRun: gameRun,
+        findGameOnOpen: findGameOnOpen,
         medium: medium,
         entry: entry,
         mobile: mobile,
@@ -84,9 +95,17 @@ class EntryEditor extends StatefulWidget {
     required this.animation,
     required this.source,
     this.entry,
+    this.games,
+    this.gameLookup = const GameLookup(),
+    this.gameRun,
+    this.findGameOnOpen = false,
   });
 
   final Library library;
+  final GameStore? games;
+  final GameLookup gameLookup;
+  final GameRun? gameRun;
+  final bool findGameOnOpen;
   final ScreenStore screens;
   final PosterLookup posters;
   final ScreenInfo screenInfo;
@@ -129,18 +148,41 @@ class _EntryEditorState extends State<EntryEditor>
   late Uint8List? poster = widget.entry?.medium == Medium.screen
       ? widget.screens.poster(widget.entry!.id)
       : null;
+  late final games = widget.games ?? GameStore(widget.library);
+  GameDraft? _gameDraft;
+  final gameFields = GlobalKey<GameEditorFieldsState>();
+  bool loadingGame = false;
+  GameDraft get gameDraft {
+    final id = widget.entry?.medium == Medium.game ? widget.entry?.id : null;
+    return _gameDraft ??= GameDraft(
+      id == null
+          ? (subject: null, cover: null, localCover: false)
+          : games.detail(id),
+      widget.gameRun ??
+          (id == null
+              ? const GameRun(status: PlayStatus.planned)
+              : games.runs(id).firstOrNull ?? const GameRun()),
+    );
+  }
+
   bool loadingPoster = false;
   String? posterError;
 
   bool get reduced =>
       MediaQuery.disableAnimationsOf(context) ||
       MediaQuery.reduceMotionOf(context);
-  String get heading => medium == Medium.screen
-      ? (widget.entry == null ? '添加影视' : '观影记录')
-      : (widget.entry == null ? '添加作品' : '编辑作品');
+  String get heading {
+    if (medium == Medium.screen) return widget.entry == null ? '添加影视' : '观影记录';
+    if (medium == Medium.book) return widget.entry == null ? '添加作品' : '编辑作品';
+    if (widget.entry == null) return '添加游戏';
+    final run = widget.gameRun;
+    if (run == null) return '编辑游戏记录';
+    return run.number == null ? '记录新周目' : '编辑第 ${run.number} 周目';
+  }
 
   @override
   void dispose() {
+    _gameDraft?.dispose();
     extent.dispose();
     title.dispose();
     note.dispose();
@@ -156,7 +198,10 @@ class _EntryEditorState extends State<EntryEditor>
   }
 
   void save() {
-    if (closing || loadingPoster || ModalRoute.of(context)?.isCurrent != true) {
+    if (closing ||
+        loadingGame ||
+        loadingPoster ||
+        ModalRoute.of(context)?.isCurrent != true) {
       return;
     }
     if (title.text.trim().isEmpty) {
@@ -179,6 +224,15 @@ class _EntryEditorState extends State<EntryEditor>
             doubanId: doubanId,
           ),
           poster,
+          id: widget.entry?.id,
+        );
+      } else if (medium == Medium.game) {
+        if (gameFields.currentState?.validate() != true) return;
+        savedId = games.save(
+          title.text,
+          note.text,
+          gameDraft.detail,
+          gameDraft.run,
           id: widget.entry?.id,
         );
       } else {
@@ -323,7 +377,7 @@ class _EntryEditorState extends State<EntryEditor>
                         (keyboard ? 1.0 : extent.value.clamp(.22, 1))
                   : math.min(
                       available.height,
-                      (medium == Medium.screen ? 640 : 430) +
+                      (medium == Medium.book ? 430 : 640) +
                           7 * (mq.textScaler.scale(16) - 16),
                     );
               final size = Size(width, height);
@@ -471,6 +525,20 @@ class _EntryEditorState extends State<EntryEditor>
           ),
           const SizedBox(height: 20),
           if (medium == Medium.screen) buildPosterControls(),
+          if (medium == Medium.game)
+            GameEditorFields(
+              key: gameFields,
+              draft: gameDraft,
+              lookup: widget.gameLookup,
+              title: title,
+              mobile: widget.mobile,
+              existing: widget.entry?.medium == Medium.game,
+              findOnOpen: widget.findGameOnOpen,
+              onBusy: (value) => setState(() {
+                loadingGame = value;
+                if (title.text.trim().isNotEmpty) invalidTitle = false;
+              }),
+            ),
           buildMediaSelector(),
           const SizedBox(height: 20),
           _WritingField(
@@ -545,7 +613,7 @@ class _EntryEditorState extends State<EntryEditor>
       child: const Text('取消'),
     );
     final saveButton = FilledButton(
-      onPressed: loadingPoster ? null : save,
+      onPressed: loadingGame || loadingPoster ? null : save,
       style: FilledButton.styleFrom(
         foregroundColor: Colors.white,
         backgroundColor: archiveAccent,
@@ -781,14 +849,38 @@ class _EntryEditorState extends State<EntryEditor>
             Semantics(
               selected: choice == medium,
               child: TextButton(
-                onPressed: () async {
-                  if (choice == medium) return;
-                  if (medium == Medium.screen &&
-                      !await confirmChange(null, null)) {
-                    return;
-                  }
-                  if (mounted) setState(() => medium = choice);
-                },
+                onPressed: loadingGame || loadingPoster
+                    ? null
+                    : () async {
+                        if (choice == medium) return;
+                        if (widget.entry?.medium == Medium.game &&
+                            medium == Medium.game &&
+                            games.catalog().containsKey(widget.entry!.id)) {
+                          final change = await showDialog<bool>(
+                            context: context,
+                            builder: (dialog) => AlertDialog(
+                              title: const Text('更改游戏的作品类型？'),
+                              content: const Text('保存后会移除游戏资料、封面和周目记录。'),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(dialog, false),
+                                  child: const Text('取消'),
+                                ),
+                                FilledButton(
+                                  onPressed: () => Navigator.pop(dialog, true),
+                                  child: const Text('更改类型'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (change != true || !mounted) return;
+                        }
+                        if (medium == Medium.screen &&
+                            !await confirmChange(null, null)) {
+                          return;
+                        }
+                        if (mounted) setState(() => medium = choice);
+                      },
                 style: TextButton.styleFrom(
                   minimumSize: Size(48, widget.mobile ? 48 : 36),
                   foregroundColor: choice == medium ? archiveInk : archiveMuted,

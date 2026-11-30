@@ -135,6 +135,7 @@ void main() {
       expect(find.text('星露谷物语'), findsNothing);
       await tapControl(tester, find.byKey(const ValueKey('filter-game')));
       await tapControl(tester, find.text('星露谷物语'));
+      await tapControl(tester, find.byTooltip('编辑游戏记录'));
       await tester.enterText(find.byType(TextField).last, '春季第 8 天');
       if (mobile) {
         await tapControl(tester, find.text('保存'));

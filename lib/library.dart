@@ -43,14 +43,21 @@ class Library {
     [value ? 1 : 0],
   );
 
+  Entry? find(int id) {
+    final row = db.select('SELECT * FROM work WHERE id=?', [id]).firstOrNull;
+    return row == null ? null : _entry(row);
+  }
+
+  Entry _entry(Row row) => (
+    id: row['id'] as int,
+    medium: Medium.values.byName(row['medium'] as String),
+    title: row['title'] as String,
+    note: row['note'] as String,
+  );
+
   List<Entry> all() => [
     for (final row in db.select('SELECT * FROM work ORDER BY id DESC'))
-      (
-        id: row['id'] as int,
-        medium: Medium.values.byName(row['medium'] as String),
-        title: row['title'] as String,
-        note: row['note'] as String,
-      ),
+      _entry(row),
   ];
 
   void save(Medium medium, String title, String note, {int? id}) {

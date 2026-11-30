@@ -18,6 +18,10 @@ import 'books/book_stats.dart';
 import 'books/book_widget.dart';
 import 'desktop_library.dart';
 import 'entry_editor.dart';
+import 'games/game_detail_page.dart';
+import 'games/game_lookup.dart';
+import 'games/game_store.dart';
+import 'poster_shelf.dart';
 import 'library.dart';
 import 'mobile_library.dart';
 import 'screen/poster_lookup.dart';
@@ -224,15 +228,18 @@ class LibraryPage extends StatefulWidget {
     required this.library,
     this.initialEntries,
     this.bookStore,
+    this.gameLookup = const GameLookup(),
   }) : _isWidgetShelf = false;
 
   LibraryPage._widgetShelf(BookStore store)
     : library = store.library,
       initialEntries = null,
+      gameLookup = const GameLookup(),
       bookStore = store,
       _isWidgetShelf = true;
   final bool _isWidgetShelf;
   final BookStore? bookStore;
+  final GameLookup gameLookup;
   final Library library;
   final List<Entry>? initialEntries;
 
@@ -245,6 +252,8 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
   late List<Entry> _entries = widget.initialEntries ?? widget.library.all();
   bool _editing = false;
   late final BookStore _books = widget.bookStore ?? BookStore(widget.library);
+  late final _games = GameStore(widget.library);
+  late Map<int, GameRun> _gameRuns = _games.catalog();
   late final _screens = ScreenStore(widget.library);
   late Map<int, ScreenInfo> _screenDetails = _screens.catalog();
   late final _posters = PosterLookup(
@@ -346,7 +355,9 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
   Uint8List? _cover(int id) {
     if (_covers.containsKey(id)) return _covers[id] = _covers.remove(id);
     if (_covers.length >= 40) _covers.remove(_covers.keys.first);
-    return _covers[id] = (_screenDetails.containsKey(id)
+    return _covers[id] = (_gameRuns.containsKey(id)
+        ? _games.cover(id)
+        : _screenDetails.containsKey(id)
         ? _screens.poster(id)
         : _books.db.select('SELECT cover FROM book_detail WHERE book_id=?', [
                 id,
@@ -358,6 +369,7 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() {
       _entries = widget.library.all();
+      _gameRuns = _games.catalog();
       _screenDetails = _screens.catalog();
       _covers.clear();
       _revision++;
@@ -416,6 +428,39 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
         _refresh();
         return;
       }
+      if (medium == Medium.game && entry != null) {
+        final page = GameDetailPage(
+          entry: entry,
+          store: _games,
+          mobile: _mobile,
+          edit: (origin, work, run, find) => showEntryEditor(
+            context: origin,
+            anchor: origin,
+            library: widget.library,
+            screens: _screens,
+            posters: _posters,
+            screenInfo: const ScreenInfo(),
+            games: _games,
+            gameLookup: widget.gameLookup,
+            gameRun: run,
+            findGameOnOpen: find,
+            medium: Medium.game,
+            mobile: _mobile,
+            entry: work,
+          ),
+        );
+        await Navigator.of(context).push<void>(
+          MediaQuery.disableAnimationsOf(context)
+              ? PageRouteBuilder(
+                  pageBuilder: (_, _, _) => page,
+                  transitionDuration: Duration.zero,
+                  reverseTransitionDuration: Duration.zero,
+                )
+              : MaterialPageRoute(builder: (_) => page),
+        );
+        _refresh();
+        return;
+      }
       if (medium == Medium.screen && entry != null) {
         await _openScreen(entry);
         _refresh();
@@ -426,6 +471,8 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
         anchor: anchor,
         library: widget.library,
         screens: _screens,
+        games: _games,
+        gameLookup: widget.gameLookup,
         posters: _posters,
         screenInfo: _screenDetails[entry?.id] ?? const ScreenInfo(),
         entry: entry,
@@ -508,6 +555,16 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
             mobile: _mobile,
             revision: _revision,
             onChange: _refresh,
+          )
+        : _filter == Medium.game
+        ? PosterShelf(
+            medium: Medium.game,
+            entries: _entries,
+            mobile: _mobile,
+            onEdit: _edit,
+            statuses: [for (final s in PlayStatus.values) s.label],
+            status: (id) => _gameRuns[id]?.status?.label,
+            caption: (id) => _gameRuns[id]?.caption ?? '',
           )
         : _filter == Medium.screen
         ? ScreenShelf(
