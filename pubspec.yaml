@@ -1,17 +1,22 @@
 name: record_everything
 description: "An offline library for books, films, shows, and games."
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
   sdk: ^3.14.0
 
 dependencies:
+  archive: ^4.7.1
+  file_picker: ^13.4.1
   flutter:
     sdk: flutter
   material_ui: ^1.1.0
+  mobile_scanner: ^7.5.0
   path_provider: ^2.1.5
+  pdf: ^3.13.1
   sqlite3: ^3.9.0
+  xml: ^7.1.0
 
 dev_dependencies:
   flutter_test:
@@ -21,6 +26,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/art/
     - assets/fonts/OFL.txt
   fonts:
     - family: Archive Sans

@@ -1,15 +1,24 @@
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:sqlite3/sqlite3.dart' show SqliteException, sqlite3;
+import 'package:sqlite3/sqlite3.dart' show Database, SqliteException, sqlite3;
 
+import 'archive_style.dart';
+import 'books/book_detail.dart';
+import 'books/book_editor.dart';
+import 'books/book_overlay.dart';
+import 'books/book_shelf.dart';
+import 'books/book_store.dart';
+import 'books/book_stats.dart';
+import 'books/book_widget.dart';
+import 'desktop_library.dart';
+import 'entry_editor.dart';
 import 'library.dart';
-
-const ink = Color(0xff183c35);
-const paper = Color(0xfff6f8f4);
+import 'mobile_library.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,11 +32,24 @@ void main() async {
 
 Future<void> openLibrary() async {
   final smoke = Platform.environment['RECORD_EVERYTHING_SMOKE'] == '1';
+  Database? database;
   try {
     final dir = await getApplicationSupportDirectory();
     await dir.create(recursive: true);
-    final library = Library(sqlite3.open('${dir.path}/library.sqlite3'));
-    runApp(ArchiveApp(home: LibraryPage(library: library)));
+    database = sqlite3.open('${dir.path}/library.sqlite3');
+    final library = Library(database);
+    final books = BookStore(library);
+    runApp(
+      ArchiveApp(
+        key: ObjectKey(library),
+        library: library,
+        home: LibraryPage(
+          library: library,
+          bookStore: books,
+          initialEntries: library.all(),
+        ),
+      ),
+    );
     if (smoke) {
       await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
       library.all();
@@ -35,31 +57,92 @@ Future<void> openLibrary() async {
       exit(0);
     }
   } catch (e) {
+    database?.close();
     if (smoke) {
       stderr.writeln(e);
       exit(1);
     }
-    runApp(
-      ArchiveApp(
-        home: Scaffold(
-          body: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('资料库读取失败，请检查可用空间和目录权限。'),
-                TextButton(onPressed: openLibrary, child: const Text('重试')),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
+    runApp(const ArchiveApp(home: _LibraryUnavailable()));
   }
 }
 
-class ArchiveApp extends StatelessWidget {
-  const ArchiveApp({super.key, required this.home});
+class _LibraryUnavailable extends StatefulWidget {
+  const _LibraryUnavailable();
+
+  @override
+  State<_LibraryUnavailable> createState() => _LibraryUnavailableState();
+}
+
+class _LibraryUnavailableState extends State<_LibraryUnavailable> {
+  bool _retrying = false;
+
+  Future<void> _retry() async {
+    setState(() => _retrying = true);
+    await openLibrary();
+    if (mounted) setState(() => _retrying = false);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ArchiveBrandMark(size: 48),
+              const SizedBox(height: 16),
+              Text('无法打开资料库', style: Theme.of(context).textTheme.headlineSmall),
+              const SizedBox(height: 8),
+              const Text('请检查可用空间和目录权限，然后重试。', textAlign: TextAlign.center),
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                onPressed: _retrying ? null : _retry,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('重试'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class ArchiveApp extends StatefulWidget {
+  const ArchiveApp({super.key, required this.home, this.library});
   final Widget home;
+  final Library? library;
+
+  @override
+  State<ArchiveApp> createState() => _ArchiveAppState();
+}
+
+class _LibraryNavigation extends NavigatorObserver {
+  Route<dynamic>? top;
+
+  @override
+  void didChangeTop(Route<dynamic> topRoute, Route<dynamic>? previousTopRoute) {
+    top = topRoute;
+  }
+}
+
+class _ArchiveAppState extends State<ArchiveApp> {
+  final _navigation = _LibraryNavigation();
+  late bool _reduceMotion = widget.library?.reduceMotion ?? false;
+  final _messages = GlobalKey<ScaffoldMessengerState>();
+
+  void _changeMotion(bool reduced) {
+    try {
+      widget.library?.reduceMotion = reduced;
+      setState(() => _reduceMotion = reduced);
+    } on SqliteException {
+      _messages.currentState?.showSnackBar(
+        const SnackBar(content: Text('动效设置保存失败，请重试。')),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -68,333 +151,341 @@ class ArchiveApp extends StatelessWidget {
     locale: const Locale('zh', 'CN'),
     supportedLocales: const [Locale('zh', 'CN')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    scaffoldMessengerKey: _messages,
+    navigatorObservers: [_navigation],
     theme: ThemeData(
       fontFamily: 'Archive Sans',
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff236859)),
-      scaffoldBackgroundColor: paper,
+      colorScheme: ColorScheme.fromSeed(seedColor: archiveAccent).copyWith(
+        primary: archiveAccent,
+        onPrimary: Colors.white,
+        surface: archiveSurface,
+        onSurface: archiveInk,
+        onSurfaceVariant: archiveMuted,
+        surfaceContainerHighest: const Color(0xffeeede8),
+        outline: const Color(0xff888781),
+        outlineVariant: archiveLine,
+      ),
+      scaffoldBackgroundColor: archivePaper,
+      dividerColor: archiveLine,
+      focusColor: archiveAccent.withValues(alpha: .16),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: archiveInk,
+          foregroundColor: archiveSurface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+        ),
+      ),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(
+          color: archiveInk,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        textStyle: const TextStyle(
+          fontFamily: 'Archive Sans',
+          fontSize: 13,
+          color: archiveSurface,
+        ),
+      ),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: archiveAccent,
+        selectionColor: archiveAccent.withValues(alpha: .18),
+        selectionHandleColor: archiveAccent,
+      ),
     ),
-    home: home,
+    builder: (context, child) {
+      final media = MediaQuery.of(context);
+      final systemReduced = media.disableAnimations || media.reduceMotion;
+      final reduced = systemReduced || _reduceMotion;
+      return ArchiveMotion(
+        reduced: reduced,
+        systemReduced: systemReduced,
+        onChanged: _changeMotion,
+        child: MediaQuery(
+          data: media.copyWith(
+            disableAnimations: reduced,
+            reduceMotion: reduced,
+          ),
+          child: child!,
+        ),
+      );
+    },
+    home: widget.home,
   );
 }
 
-extension on Medium {
-  IconData get icon => switch (this) {
-    Medium.book => Icons.menu_book_rounded,
-    Medium.screen => Icons.movie_outlined,
-    Medium.game => Icons.sports_esports_outlined,
-  };
-  Color get tint => switch (this) {
-    Medium.book => const Color(0xffeed787),
-    Medium.screen => const Color(0xffd5e6f2),
-    Medium.game => const Color(0xffe4dcf1),
-  };
-}
-
 class LibraryPage extends StatefulWidget {
-  const LibraryPage({super.key, required this.library});
+  const LibraryPage({
+    super.key,
+    required this.library,
+    this.initialEntries,
+    this.bookStore,
+  }) : _isWidgetShelf = false;
+
+  LibraryPage._widgetShelf(BookStore store)
+    : library = store.library,
+      initialEntries = null,
+      bookStore = store,
+      _isWidgetShelf = true;
+  final bool _isWidgetShelf;
+  final BookStore? bookStore;
   final Library library;
+  final List<Entry>? initialEntries;
 
   @override
   State<LibraryPage> createState() => _LibraryPageState();
 }
 
-class _LibraryPageState extends State<LibraryPage> {
-  Medium? filter;
-  late List<Entry> entries = widget.library.all();
+class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
+  Medium? _filter;
+  late List<Entry> _entries = widget.initialEntries ?? widget.library.all();
+  bool _editing = false;
+  late final BookStore _books = widget.bookStore ?? BookStore(widget.library);
+  final _covers = <int, Uint8List?>{};
+  final _bookSearchFocus = FocusNode();
+  int _revision = 0;
 
-  Future<void> edit([Entry? entry]) async {
-    final changed = await showDialog<bool>(
-      context: context,
-      builder: (_) => EntryEditor(
-        library: widget.library,
-        entry: entry,
-        medium: entry?.medium ?? filter ?? Medium.book,
-      ),
-    );
-    if (changed == true && mounted) {
-      setState(() => entries = widget.library.all());
+  @override
+  void initState() {
+    super.initState();
+    if (widget._isWidgetShelf) return;
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ReadingHomeWidget.attach(_openWidget);
+      ReadingHomeWidget.sync(_books);
+    });
+  }
+
+  Future<void> _openWidget(bool statistics) async {
+    if (!mounted) return;
+    final navigator = Navigator.of(context);
+    final top = navigator.widget.observers
+        .whereType<_LibraryNavigation>()
+        .firstOrNull
+        ?.top;
+    final visible = top?.settings.name;
+    const widgetStats = '/widget/reading-stats';
+    const widgetShelf = '/widget/reading-shelf';
+    final requested = statistics ? widgetStats : widgetShelf;
+    if (visible == requested || (statistics && visible == bookStatsRouteName)) {
+      return;
     }
-  }
 
-  @override
-  Widget build(BuildContext context) {
-    final visible = entries
-        .where((e) => filter == null || e.medium == filter)
-        .toList();
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 960),
-            child: LayoutBuilder(
-              builder: (context, box) {
-                final compact = box.maxWidth < 600;
-                return Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    compact ? 16 : 44,
-                    compact ? 20 : 44,
-                    compact ? 16 : 44,
-                    8,
-                  ),
-                  child: CustomScrollView(
-                    slivers: [
-                      SliverToBoxAdapter(
-                        child: Container(
-                          padding: EdgeInsets.all(compact ? 20 : 32),
-                          decoration: BoxDecoration(
-                            color: ink,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Row(
-                                children: [
-                                  Icon(
-                                    Icons.inventory_2_outlined,
-                                    color: Colors.white70,
-                                    size: 18,
-                                  ),
-                                  SizedBox(width: 10),
-                                  Text(
-                                    'Record Everything',
-                                    style: TextStyle(color: Colors.white70),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 20),
-                              const Text(
-                                '我的资料库',
-                                style: TextStyle(
-                                  fontSize: 34,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              const SizedBox(height: 20),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  for (final m in Medium.values)
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: m.tint,
-                                        borderRadius:
-                                            const BorderRadius.vertical(
-                                              top: Radius.circular(10),
-                                              bottom: Radius.circular(3),
-                                            ),
-                                      ),
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 7,
-                                        ),
-                                        child: Text(
-                                          '${m.label}  ${entries.where((e) => e.medium == m).length}',
-                                          style: const TextStyle(color: ink),
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 28, bottom: 14),
-                          child: Wrap(
-                            alignment: WrapAlignment.spaceBetween,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 16,
-                            runSpacing: 8,
-                            children: [
-                              const Text(
-                                '馆藏目录',
-                                style: TextStyle(
-                                  color: ink,
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              FilledButton.icon(
-                                onPressed: () => edit(),
-                                icon: const Icon(Icons.add),
-                                label: const Text('添加作品'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      SliverToBoxAdapter(
-                        child: Wrap(
-                          spacing: 6,
-                          children: [
-                            for (final m in <Medium?>[null, ...Medium.values])
-                              ChoiceChip(
-                                showCheckmark: false,
-                                label: Text(m?.label ?? '全部'),
-                                selected: filter == m,
-                                onSelected: (_) => setState(() => filter = m),
-                              ),
-                          ],
-                        ),
-                      ),
-                      const SliverToBoxAdapter(child: SizedBox(height: 16)),
-                      if (visible.isEmpty)
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 40),
-                            child: Center(
-                              child: Text(
-                                entries.isEmpty ? '从「添加作品」开始收藏。' : '这个分类还没有作品。',
-                              ),
-                            ),
-                          ),
-                        ),
-                      SliverList.builder(
-                        itemCount: visible.length,
-                        itemBuilder: (context, i) {
-                          final e = visible[i];
-                          return Column(
-                            children: [
-                              ListTile(
-                                contentPadding: const EdgeInsets.symmetric(
-                                  vertical: 6,
-                                  horizontal: 2,
-                                ),
-                                leading: CircleAvatar(
-                                  backgroundColor: e.medium.tint,
-                                  foregroundColor: ink,
-                                  child: Icon(e.medium.icon),
-                                ),
-                                title: Text(
-                                  e.title,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                subtitle: Text(
-                                  e.note.isEmpty ? e.medium.label : e.note,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                trailing: const Icon(Icons.chevron_right),
-                                onTap: () => edit(e),
-                              ),
-                              const Divider(height: 1),
-                            ],
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
-      ),
+    if (ModalRoute.of(context)?.isCurrent == true) {
+      _select(Medium.book);
+      if (statistics) {
+        await showBookStats(context, _books);
+        _refresh();
+      }
+      return;
+    }
+    // The ordinary statistics route is opened from the shelf. Returning to it
+    // preserves the shelf's filter, scroll position and any underlying draft.
+    if (!statistics && visible == bookStatsRouteName) {
+      navigator.pop();
+      return;
+    }
+
+    final route = MaterialPageRoute<void>(
+      settings: RouteSettings(name: requested),
+      builder: (_) => statistics
+          ? BookStatsPage(store: _books)
+          : LibraryPage._widgetShelf(_books),
     );
+    // A shortcut may switch between its two destinations. Any editor, dialog
+    // or detail page underneath stays mounted and is available with Back.
+    if (visible == widgetStats || visible == widgetShelf) {
+      await navigator.pushReplacement<void, void>(route);
+    } else {
+      await navigator.push<void>(route);
+    }
+    _refresh();
   }
-}
-
-class EntryEditor extends StatefulWidget {
-  const EntryEditor({
-    super.key,
-    required this.library,
-    required this.medium,
-    this.entry,
-  });
-  final Library library;
-  final Medium medium;
-  final Entry? entry;
 
   @override
-  State<EntryEditor> createState() => _EntryEditorState();
-}
-
-class _EntryEditorState extends State<EntryEditor> {
-  late final title = TextEditingController(text: widget.entry?.title);
-  late final note = TextEditingController(text: widget.entry?.note);
-  late Medium medium = widget.medium;
-  String? error;
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) ReadingHomeWidget.sync(_books);
+  }
 
   @override
   void dispose() {
-    title.dispose();
-    note.dispose();
+    _bookSearchFocus.dispose();
+    if (!widget._isWidgetShelf) {
+      WidgetsBinding.instance.removeObserver(this);
+      ReadingHomeWidget.detach();
+    }
     super.dispose();
   }
 
-  void save() {
-    if (title.text.trim().isEmpty) {
-      setState(() => error = '请输入作品标题。');
-      return;
-    }
+  Uint8List? _cover(int id) {
+    if (_covers.length > 40) _covers.clear();
+    return _covers.putIfAbsent(
+      id,
+      () =>
+          _books.db.select('SELECT cover FROM book_detail WHERE book_id=?', [
+                id,
+              ]).firstOrNull?['cover']
+              as Uint8List?,
+    );
+  }
+
+  void _refresh() {
+    if (!mounted) return;
+    setState(() {
+      _entries = widget.library.all();
+      _covers.clear();
+      _revision++;
+    });
+    ReadingHomeWidget.sync(_books);
+  }
+
+  Future<Medium?> _chooseMedium() => showDialog<Medium>(
+    context: context,
+    builder: (dialog) => SimpleDialog(
+      title: const Text('添加作品'),
+      children: [
+        for (final medium in Medium.values)
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(dialog, medium),
+            child: Row(
+              children: [
+                MediaMark(medium: medium, size: 32),
+                const SizedBox(width: 12),
+                Text(medium.label),
+              ],
+            ),
+          ),
+      ],
+    ),
+  );
+
+  bool get _mobile => switch (Theme.of(context).platform) {
+    TargetPlatform.iOS ||
+    TargetPlatform.android ||
+    TargetPlatform.fuchsia => true,
+    _ => false,
+  };
+
+  Future<void> _edit(
+    BuildContext anchor, [
+    Entry? entry,
+    Medium? initialMedium,
+  ]) async {
+    if (_editing) return;
+    _editing = true;
     try {
-      widget.library.save(medium, title.text, note.text, id: widget.entry?.id);
-      Navigator.pop(context, true);
-    } on SqliteException {
-      setState(() => error = '保存失败，请检查可用空间后重试。');
+      final medium =
+          entry?.medium ?? initialMedium ?? _filter ?? await _chooseMedium();
+      if (!mounted || !anchor.mounted || medium == null) return;
+      if (medium == Medium.book) {
+        if (entry != null) {
+          await showBookDetail(context, _books, entry.id);
+        } else {
+          final id = await showBookEditor(context, _books);
+          if (id != null && mounted) {
+            setState(() => _filter = Medium.book);
+            await showBookDetail(context, _books, id);
+          }
+        }
+        _refresh();
+        return;
+      }
+      final changed = await showEntryEditor(
+        context: context,
+        anchor: anchor,
+        library: widget.library,
+        entry: entry,
+        medium: medium,
+        mobile: _mobile,
+      );
+      if (changed == true && mounted) {
+        _refresh();
+        if (MediaQuery.supportsAnnounceOf(context)) {
+          SemanticsService.sendAnnouncement(
+            View.of(context),
+            entry == null ? '作品已添加' : '修改已保存',
+            Directionality.of(context),
+          );
+        }
+      }
+    } finally {
+      _editing = false;
     }
   }
 
+  void _select(Medium? medium) => setState(() => _filter = medium);
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    scrollable: true,
-    title: Text(widget.entry == null ? '添加作品' : '编辑作品'),
-    content: SizedBox(
-      width: 380,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 6,
-            children: [
-              for (final m in Medium.values)
-                ChoiceChip(
-                  showCheckmark: false,
-                  label: Text(m.label),
-                  selected: m == medium,
-                  onSelected: (_) => setState(() => medium = m),
-                ),
+  Widget build(BuildContext context) {
+    if (widget._isWidgetShelf) {
+      return ArchiveBookCovers(
+        lookup: _cover,
+        revision: _revision,
+        child: Scaffold(
+          appBar: AppBar(
+            actions: [
+              IconButton(
+                tooltip: '添加书籍',
+                icon: const Icon(Icons.add),
+                onPressed: () => _edit(context, null, Medium.book),
+              ),
             ],
           ),
-          TextField(
-            controller: title,
-            autofocus: true,
-            decoration: const InputDecoration(labelText: '标题'),
-          ),
-          TextField(
-            controller: note,
-            maxLines: 3,
-            minLines: 1,
-            decoration: const InputDecoration(labelText: '备注'),
-          ),
-          if (error != null)
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
+          body: SafeArea(
+            top: false,
+            child: BookShelf(
+              store: _books,
+              mobile: _mobile,
+              revision: _revision,
+              onChange: _refresh,
             ),
-        ],
+          ),
+        ),
+      );
+    }
+    final shelf = _filter == Medium.book
+        ? BookShelf(
+            store: _books,
+            searchFocus: _bookSearchFocus,
+            mobile: _mobile,
+            revision: _revision,
+            onChange: _refresh,
+          )
+        : null;
+    return BookOverlayHost(
+      store: _books,
+      onChange: _refresh,
+      child: ArchiveBookCovers(
+        lookup: _cover,
+        revision: _revision,
+        child: _mobile
+            ? MobileLibrary(
+                bookShelf: shelf,
+                entries: _entries,
+                filter: _filter,
+                onFilter: _select,
+                onEdit: _edit,
+              )
+            : Scaffold(
+                body: SafeArea(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => DesktopLibrary(
+                      bookShelf: shelf,
+                      onFindBook:
+                          shelf == null ||
+                              _entries.every((e) => e.medium != Medium.book)
+                          ? null
+                          : () => _bookSearchFocus.requestFocus(),
+                      entries: _entries,
+                      filter: _filter,
+                      onFilter: _select,
+                      onEdit: _edit,
+                      expanded: constraints.maxWidth >= 1024,
+                    ),
+                  ),
+                ),
+              ),
       ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('取消'),
-      ),
-      FilledButton(onPressed: save, child: const Text('保存')),
-    ],
-  );
+    );
+  }
 }

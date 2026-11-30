@@ -1,28 +1,36 @@
 # 技术选型与数据设计
 
-| 层 | 选择 | 原因及取舍 |
-| --- | --- | --- |
-| 客户端 | Flutter 3.50.1、Dart 3.14、Material 基础控件 | 四个平台共用交互、排版和绘制代码。Hero、CustomPainter、手势竞技场和 SpringSimulation 对应共享转场、统计图和抽屉。安装包承担渲染引擎体积。[平台支持表](https://docs.flutter.dev/reference/supported-platforms) |
-| 数据 | SQLite、Dart sqlite3 3.x、参数化 SQL | 本地事务适合记录与统计，支持离线编辑和跨平台迁移。原生 SQLite 由构建钩子放入应用包。[sqlite3 发布说明与架构列表](https://pub.dev/packages/sqlite3) |
-| 存储路径 | path_provider 的应用支持目录 | 更新程序、移动安装包和修改工作目录时保留用户资料。封面附件计划存入同目录的独立文件夹。[path_provider](https://pub.dev/packages/path_provider) |
-| 状态与交互 | M0 使用 Flutter 自带状态；功能扩展时按资料库、记录、统计划分 repository 与 view model | 界面读取领域查询，SQLite 写入完成后刷新；统计和导入迁入后台 isolate。一次保存可同时提交事件、周目和进度 |
-| 字体 | 随包附带 Noto Sans SC，可离线显示中文 | 字体与 SIL OFL 授权一同分发。界面采用系统式无衬线排版，实装时优先使用随包字体保证字形一致。[字体来源](https://github.com/google/fonts/tree/5026800714d07231937d92eb4cceabf06e05d74e/ofl/notosanssc) |
-| 分发 | GitHub Actions，各目标架构原生编译 | 安装程序封装引擎、AOT 代码、SQLite、资源与应用级运行库。图形驱动及操作系统 ABI 作为平台基线。[GitHub 托管运行器](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) |
+## 运行路径
 
-## 当前代码与目标模型
+应用使用仓库锁定的 Flutter 3.50.1 和 Dart 3.14。启动时由 `path_provider` 取得应用支持目录，打开 `library.sqlite3`。SQLite 原生库、Noto Sans SC 字体和媒体分类图随包分发。网络书目检索和封面下载由独立的 Open Library 客户端执行。用户选定的封面以 BLOB 写入 SQLite，重开书目时可离线显示。[SDK 版本](../.flutter-version) · [依赖声明](../pubspec.yaml) · [SQLite 运行库](https://pub.dev/packages/sqlite3) · [字体来源](https://github.com/google/fonts/tree/5026800714d07231937d92eb4cceabf06e05d74e/ofl/notosanssc)
 
-M0 的 `lib/library.dart` 管理 `work(id, medium, title, note)`，`lib/main.dart` 负责应用目录、数据库打开、资料库和录入。用户数据从第一版起使用磁盘 SQLite。下一阶段用有序的 `PRAGMA user_version` 迁移升级现有表，将已有备注原样保留。
+`LibraryPage` 根据运行平台选择移动端或桌面端外壳，按媒体选择路由。进入「书籍」展示 `BookShelf`，已有书籍打开详情，新建书籍打开书目表单。影视和游戏沿用基础作品编辑器。书籍领域数据与统计口径由 `lib/books` 共享，布局由各入口按平台和可用空间决定。[应用入口](../lib/main.dart) · [阅读书架](../lib/books/book_shelf.dart) · [书籍详情](../lib/books/book_detail.dart)
 
-```text
-Work 作品 ──┬── BookEdition / Film / Series / Game 媒体资料
-           ├── Attempt 阅读轮次、观看轮次或游戏周目
-           │     └── Activity 一次阅读、观影或游玩
-           │           └── Note 书摘、定位、当时的想法
-           ├── Episode 季集（供观看活动引用）
-           └── 标签、清单、附件、外部来源标识
-```
+## SQLite 表与约束
 
-- **身份。** 新增稳定的跨设备 UUID，保留本地行号。外部 ID 以来源与 ID 组成唯一键。同名游戏与电影可共存。一本书的不同版本拥有独立总页数。
-- **记录。** 会话包含轮次、起止时间、当时的时区或偏移、活动类型和可选时长。位置带单位，分别表示页、百分比、集或游戏里程碑。分集关系约束到所属剧集。
-- **一致性。** 一次保存使用同一事务写入记录并计算当前进度；回退页码、重读、重看各自保留原始活动。计时开始和暂停即时落盘，崩溃后让用户确认截止时间。统计以历史活动为准。
-- **备份。** M1 将带版本的 JSON 清单、活动、笔记和按内容哈希标识的附件打为 ZIP。导入先验证结构、大小与引用，再按 UUID 给出新增、重复及冲突预览，事务提交。迁移前制作一致性备份，失败回滚。恢复验收覆盖跨平台、重复导入与中断。
+| 表 | 保存的事实 |
+| --- | --- |
+| `work`、`preference` | 稳定的本地作品编号、媒体、标题和备注，以及减少动态效果等本机偏好 |
+| `book_detail` | 以作品编号为主键保存书目、阅读状态、单位、起止位置、封面字节及组织字段 |
+| `book_round` | 每书的遍次编号、单独标记的完读日期和可恢复的完读状态。每遍的开始日期按其最早打卡计算 |
+| `book_record` | 遍次、实际阅读日期、区间、秒数、心得、完成标记、区间估算标记及计时产生的活动时段。进行页码与百分比换算时保留原比例 |
+| `book_timer` | 单一活动计时器的书、遍次、启动时刻、运行起点及已暂停时段 |
+| `book_group` | 可单独命名的书架、标签、套装等归类。书籍的归属同时反映在书目字段中 |
+| `book_note`、`book_note_review_state` | 书摘、想法、书评及其页码、章节、评分和收藏状态，以及当天回顾队列和阅读位置 |
+| `book_reading_goal` | 每日阅读分钟数和各年份的读完本数目标 |
+
+书目以外键引用作品，遍次和书摘引用书目，打卡引用遍次。SQLite 开启外键检查。删除一本书会级联清理其阅读数据。重命名或移除归类只改变书籍与该名称的关联。[核心表与事务](../lib/books/book_store.dart) · [归类](../lib/books/book_catalog.dart) · [笔记表](../lib/books/book_note_store.dart)
+
+**升级。** 原型的 `work` 和 `preference` 继续使用。首次建立书籍数据层时，在事务内补齐书目与第一遍阅读。版本 1 建立书籍历史，版本 2 为打卡增加区间估算标记。旧书沿用原来的 ID、标题和备注，状态默认为正在读。入库时间保留为未知，阅读历程省略该事件。迁移不会生成历史打卡，已有影视和游戏继续使用原作品表。后续通过基础作品入口新增书籍时，触发器也会补齐书目和第一遍。[迁移回归测试](../test/book_store_test.dart)
+
+**进度与计时。** 最新位置取当前遍按阅读日期排序的最后一条含进度记录。实际覆盖率先合并本遍相交区间，再除以全书长度。纸书和电子位置使用本册末位减起点，百分比使用 0–100。计时保存启动与暂停的时刻，提交打卡与清理计时器处在同一保存点内，失败可重试。统计将真实时段按当地日历和时段切分，再分配记录的总秒数，保留总量。[计算口径](../lib/books/book_stats_data.dart) · [跨日与目标测试](../test/book_stats_test.dart)
+
+**缺失区间的补全。** 估算以本遍原始打卡、时长和已知位置为输入。预览不写库。应用预览时重新检查书籍范围与历史快照，在同一保存点中仅更新缺失的区间，并记录估算来源。撤销以估算标记为条件，手动修正位置的记录保留。[区间估算](../lib/books/book_progress_estimate.dart)
+
+**文件交换。** 书单和笔记分别处理表格或文本，并先预览书目匹配。完整书籍备份是带版本清单的 ZIP，封面按书籍编号打包。恢复预览先在临时内存库演练，再在目标库事务内替换书籍数据。与既有影视或游戏编号发生冲突时重映射书籍及其关联。检索元数据和统计可以只取书目字段，实际显示或导出封面时才需要图片字节。[备份格式与恢复](../lib/books/book_backup.dart) · [导入导出测试](../test/book_transfer_test.dart)
+
+## 平台能力与验证
+
+Android 使用 Kotlin 与 Flutter 的平台通道实现桌面阅读小组件、系统文本分享和跨应用阅读悬浮窗。相机扫码使用条码扫描插件，书目确认和编辑仍经过书籍表单。小组件读取保存的统计快照。悬浮窗的剪贴板路径由用户在前台选择「粘贴并编辑」触发。[Android 宿主](../android/app/src/main/kotlin/io/github/suyh1/record_everything/MainActivity.kt) · [小组件](../lib/books/book_widget.dart) · [悬浮窗](../lib/books/book_overlay.dart)
+
+Windows、两种架构的 Linux、Apple Silicon macOS 和 Android 是构建工作流的分发目标。iOS 作为 Flutter 移动样式测试配置，原生 runner、签名和安装包仍待接入。可运行 `flutter analyze`、`flutter test` 检查当前源码。涉及系统相机、启动器、悬浮窗授权、真实窗口或签名安装的验收须在对应平台完成。[测试目录](../test/) · [打包与发布](release.md)

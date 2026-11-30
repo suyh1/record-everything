@@ -1,0 +1,371 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:material_ui/material_ui.dart';
+
+import 'library.dart';
+
+const archiveInk = Color(0xff202124);
+const archivePaper = Color(0xfffaf9f6);
+const archiveAccent = Color(0xffb84024);
+const archiveMuted = Color(0xff62625f);
+const archiveLine = Color(0xffdfded8);
+
+const archiveSurface = Color(0xffffffff);
+
+extension MediaAppearance on Medium {
+  IconData get icon => switch (this) {
+    Medium.book => Icons.menu_book_rounded,
+    Medium.screen => Icons.movie_outlined,
+    Medium.game => Icons.sports_esports_outlined,
+  };
+
+  Color get identityColor => switch (this) {
+    Medium.book => const Color(0xff263b9e),
+    Medium.screen => const Color(0xffa53a20),
+    Medium.game => const Color(0xff80446f),
+  };
+
+  Color get tint => switch (this) {
+    Medium.book => const Color(0xffe5e9fa),
+    Medium.screen => const Color(0xfff9e4dc),
+    Medium.game => const Color(0xfff3e3ee),
+  };
+}
+
+class ArchiveMotion extends InheritedWidget {
+  const ArchiveMotion({
+    super.key,
+    required this.reduced,
+    required this.systemReduced,
+    required this.onChanged,
+    required super.child,
+  });
+
+  final bool reduced;
+  final bool systemReduced;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  bool updateShouldNotify(ArchiveMotion oldWidget) =>
+      reduced != oldWidget.reduced || systemReduced != oldWidget.systemReduced;
+}
+
+class ArchiveMotionButton extends StatelessWidget {
+  const ArchiveMotionButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = context.dependOnInheritedWidgetOfExactType<ArchiveMotion>()!;
+    return Semantics(
+      toggled: motion.reduced,
+      child: IconButton(
+        tooltip: motion.systemReduced
+            ? '系统已启用减少动态效果'
+            : (motion.reduced ? '恢复动态效果' : '减少动态效果'),
+        onPressed: motion.systemReduced
+            ? null
+            : () => motion.onChanged(!motion.reduced),
+        iconSize: 21,
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        color: motion.reduced ? archiveAccent : archiveMuted,
+        icon: Icon(
+          motion.reduced
+              ? Icons.motion_photos_off_outlined
+              : Icons.motion_photos_on_outlined,
+        ),
+      ),
+    );
+  }
+}
+
+class ArchiveBrandMark extends StatelessWidget {
+  const ArchiveBrandMark({super.key, this.size = 32});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: CustomPaint(painter: const _BrandPainter()),
+  );
+}
+
+class _BrandPainter extends CustomPainter {
+  const _BrandPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 40);
+    final paint = Paint()..color = archiveInk;
+    // A printer's monogram: a cutout R and a vermilion registration dot.
+    final letter = Path()
+      ..fillType = PathFillType.evenOdd
+      ..moveTo(3, 4)
+      ..lineTo(19, 4)
+      ..cubicTo(27, 4, 32, 8, 32, 15)
+      ..cubicTo(32, 20, 29, 23.5, 24.3, 25.2)
+      ..lineTo(33, 36)
+      ..lineTo(22.5, 36)
+      ..lineTo(14.6, 26)
+      ..lineTo(12, 26)
+      ..lineTo(12, 36)
+      ..lineTo(3, 36)
+      ..close()
+      ..moveTo(12, 11)
+      ..lineTo(18.3, 11)
+      ..cubicTo(25.5, 11, 25.5, 19, 18.3, 19)
+      ..lineTo(12, 19)
+      ..close();
+    canvas.drawPath(letter, paint);
+    canvas.drawCircle(
+      const Offset(35.5, 6.8),
+      3.1,
+      paint..color = archiveAccent,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BrandPainter oldDelegate) => false;
+}
+
+class MediaMark extends StatelessWidget {
+  const MediaMark({super.key, required this.medium, this.size = 48});
+
+  final Medium medium;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: medium.tint,
+        borderRadius: BorderRadius.circular(size * .17),
+      ),
+      alignment: Alignment.center,
+      child: Icon(medium.icon, size: size * .51, color: medium.identityColor),
+    ),
+  );
+}
+
+class ArchiveBookCovers extends InheritedWidget {
+  const ArchiveBookCovers({
+    super.key,
+    required this.lookup,
+    required this.revision,
+    required super.child,
+  });
+  final Uint8List? Function(int id) lookup;
+  final int revision;
+  @override
+  bool updateShouldNotify(ArchiveBookCovers oldWidget) =>
+      revision != oldWidget.revision;
+}
+
+/// Each still life identifies a medium, independent of the work's own cover.
+class MediaArtwork extends StatelessWidget {
+  const MediaArtwork({
+    super.key,
+    required this.medium,
+    this.workId,
+    this.cacheWidth,
+    this.fit = BoxFit.cover,
+    this.alignment = Alignment.center,
+  });
+
+  final Medium medium;
+  final int? workId;
+  final int? cacheWidth;
+  final BoxFit fit;
+  final Alignment alignment;
+
+  @override
+  Widget build(BuildContext context) {
+    final id = workId;
+    if (medium == Medium.book && id != null) {
+      final bytes = context
+          .dependOnInheritedWidgetOfExactType<ArchiveBookCovers>()
+          ?.lookup(id);
+      if (bytes != null) {
+        return Image.memory(
+          bytes,
+          cacheWidth: cacheWidth,
+          fit: BoxFit.contain,
+          alignment: alignment,
+          excludeFromSemantics: true,
+          width: double.infinity,
+          height: double.infinity,
+          errorBuilder: (_, _, _) => _stock(),
+        );
+      }
+    }
+    return _stock();
+  }
+
+  Widget _stock() => Image.asset(
+    'assets/art/${medium.name}.webp',
+    fit: fit,
+    alignment: alignment,
+    width: double.infinity,
+    height: double.infinity,
+    excludeFromSemantics: true,
+    errorBuilder: (_, _, _) => ColoredBox(
+      color: medium.tint,
+      child: Center(
+        child: Icon(medium.icon, size: 40, color: medium.identityColor),
+      ),
+    ),
+  );
+}
+
+/// Paint behind a row of equally sized options. Its hit areas and labels stay
+/// put while the selection travels between them.
+class ArchiveSelectionTrack extends StatelessWidget {
+  const ArchiveSelectionTrack({
+    super.key,
+    required this.count,
+    required this.index,
+    required this.color,
+    this.radius = 8,
+  }) : assert(count > 0),
+       assert(index >= 0 && index < count);
+
+  final int count;
+  final int index;
+  final Color color;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final slot = Directionality.of(context) == TextDirection.ltr
+        ? index
+        : count - 1 - index;
+    final target = Rect.fromLTWH(slot / count, 0, 1 / count, 1);
+    Widget paint(Rect rect) => CustomPaint(
+      size: Size.infinite,
+      painter: _TrackPainter(rect, color, radius),
+    );
+    if (MediaQuery.disableAnimationsOf(context)) return paint(target);
+    return TweenAnimationBuilder<Rect>(
+      tween: _TrackTween(target),
+      duration: const Duration(milliseconds: 280),
+      builder: (_, rect, _) => paint(rect),
+    );
+  }
+}
+
+class _TrackTween extends Tween<Rect> {
+  _TrackTween(Rect target) : super(begin: target, end: target);
+
+  @override
+  Rect lerp(double t) {
+    final from = begin!;
+    final to = end!;
+    final rect = Rect.lerp(from, to, Curves.easeOutCubic.transform(t))!;
+    final travel = (to.center.dx - from.center.dx).abs();
+    final stretch =
+        math.min(to.width * .16, travel / 2) * math.sin(math.pi * t);
+    return Rect.fromLTRB(
+      (rect.left - stretch).clamp(0, 1),
+      0,
+      (rect.right + stretch).clamp(0, 1),
+      1,
+    );
+  }
+}
+
+class _TrackPainter extends CustomPainter {
+  const _TrackPainter(this.rect, this.color, this.radius);
+  final Rect rect;
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTRB(
+          rect.left * size.width,
+          0,
+          rect.right * size.width,
+          size.height,
+        ),
+        Radius.circular(radius),
+      ),
+      Paint()..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TrackPainter old) =>
+      old.rect != rect || old.color != color || old.radius != radius;
+}
+
+class ArchiveListEntrance extends StatefulWidget {
+  const ArchiveListEntrance({
+    super.key,
+    required this.index,
+    required this.seen,
+    required this.id,
+    required this.child,
+  });
+  final int index;
+  final Set<int> seen;
+  final int id;
+  final Widget child;
+
+  @override
+  State<ArchiveListEntrance> createState() => _ArchiveListEntranceState();
+}
+
+class _ArchiveListEntranceState extends State<ArchiveListEntrance>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _entrance;
+  late final int _index = widget.index;
+  bool _initialized = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    if (_initialized) {
+      if (reduced) _entrance?.value = 1;
+      return;
+    }
+    _initialized = true;
+    if (widget.seen.add(widget.id) && _index < 6 && !reduced) {
+      _entrance = AnimationController(
+        vsync: this,
+        duration: Duration(milliseconds: 240 + 24 * _index),
+      )..forward();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final animation = _entrance;
+    if (animation == null) return widget.child;
+    final start = 24 * _index / (240 + 24 * _index);
+    return AnimatedBuilder(
+      animation: animation,
+      child: widget.child,
+      builder: (_, child) {
+        final t = Interval(start, 1).transform(animation.value);
+        return Opacity(
+          opacity: Curves.easeOut.transform(t),
+          child: Transform.translate(
+            offset: Offset(0, 8 * (1 - Curves.easeOutBack.transform(t))),
+            child: child,
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _entrance?.dispose();
+    super.dispose();
+  }
+}

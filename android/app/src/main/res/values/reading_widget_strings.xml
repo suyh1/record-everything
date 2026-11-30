@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">阅读打卡</string>
+    <string name="widget_description">查看今日阅读时长、本月打卡天数和当前在读。</string>
+    <string name="widget_today_heading">今日阅读</string>
+    <string name="widget_default_time">0 分钟</string>
+    <string name="widget_default_month">本月已读 0 天</string>
+    <string name="widget_open_shelf">打开阅读书架  ›</string>
+    <string name="widget_open_stats">打开阅读统计</string>
+</resources>

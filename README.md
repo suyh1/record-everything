@@ -1,15 +1,20 @@
 # Record Everything
 
-在同一个离线资料库里记录读过的书、看过的影视和玩过的游戏。当前为工程原型，可添加作品、按三种媒体筛选、点击已有作品编辑标题和备注。内容保存在本机 SQLite，重启后可继续使用。
+一个本地优先的作品资料库。选择「书籍」进入阅读书架，从上次停下的位置继续计时、补记阅读、写书摘，或在日历里回看某一天读了什么。影视和游戏目前支持收藏、按媒体浏览以及编辑标题和备注。
+
+首次打开从空库开始，手动录入、计时、笔记、统计与备份均可离线使用。查找网络书目及下载相应封面时会访问 Open Library。已有馆藏会自动升级。操作示例、进度计算口径和平台范围见[阅读使用指南](docs/reading.md)。
+
+![桌面阅读书架，展示在读作品、上次位置与馆藏书目](docs/media/book-shelf-desktop.png)
 
 | 设计与交付 | 文档 |
 | --- | --- |
-| 三类媒体的记录流程、竞品参考、M0–M2 验收 | [功能设计](docs/product.md) |
+| 阅读书架、打卡、笔记、回顾和文件交换 | [阅读使用指南](docs/reading.md) |
+| 三类媒体的交付范围、参考产品及后续规划 | [功能设计](docs/product.md) |
 | 桌面与移动端布局、组件、九条动效准则与验收 | [UI 设计](docs/ui.md) |
 | Flutter、SQLite、运行时依赖和数据模型 | [技术方案](docs/architecture.md) |
 | 五种安装包、自包含范围、签名、离线启动验证与 Release | [打包和发布](docs/release.md) · [GitHub Actions](.github/workflows/packages.yml) |
 
-## 运行工程原型
+## 从源码运行
 
 开发机使用 [.flutter-version](.flutter-version) 中的 SDK 及对应平台构建工具。
 
@@ -21,6 +26,6 @@ flutter test
 flutter run
 ```
 
-最终用户从 GitHub 下载适合系统的 EXE、DEB、DMG 或 APK 安装即可。试包在 [Actions](https://github.com/suyh1/record-everything/actions/workflows/packages.yml) 中，正式版本发布到 [Releases](https://github.com/suyh1/record-everything/releases)。
+构建目标为 Windows x64、Linux amd64/arm64、Apple Silicon macOS 和 Android。仓库提供 EXE、DEB、DMG、APK 的打包流程，iOS 样式通过 Flutter 平台配置验证，iOS 原生工程与安装包待接入。试包在 [Actions](https://github.com/suyh1/record-everything/actions/workflows/packages.yml) 中，正式版本发布到 [Releases](https://github.com/suyh1/record-everything/releases)。
 
 项目代码使用 [MIT License](LICENSE)，内置 Noto Sans SC 字体使用 [SIL Open Font License](assets/fonts/OFL.txt)。

@@ -21,9 +21,27 @@ class Library {
         note TEXT NOT NULL DEFAULT ''
       )
     ''');
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS preference (
+        key TEXT PRIMARY KEY,
+        value INTEGER NOT NULL
+      )
+    ''');
   }
 
   final Database db;
+
+  bool get reduceMotion =>
+      db
+          .select("SELECT value FROM preference WHERE key = 'reduce_motion'")
+          .firstOrNull?['value'] ==
+      1;
+
+  set reduceMotion(bool value) => db.execute(
+    "INSERT INTO preference (key, value) VALUES ('reduce_motion', ?) "
+    "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    [value ? 1 : 0],
+  );
 
   List<Entry> all() => [
     for (final row in db.select('SELECT * FROM work ORDER BY id DESC'))

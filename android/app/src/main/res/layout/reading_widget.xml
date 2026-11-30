@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:padding="12dp" android:orientation="vertical" android:gravity="center_vertical"
+    android:background="@drawable/reading_widget_background">
+    <LinearLayout android:id="@+id/widget_stats" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:contentDescription="@string/widget_open_stats">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/widget_today_heading" android:textColor="#9E3822" android:textStyle="bold" android:textSize="12sp"/>
+        <TextView android:id="@+id/widget_today" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/widget_default_time" android:textSize="25sp" android:textStyle="bold" android:textColor="#202124" android:maxLines="1"/>
+        <TextView android:id="@+id/widget_month" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/widget_default_month" android:textSize="12sp" android:textColor="#555550" android:maxLines="1" android:ellipsize="end"/>
+    </LinearLayout>
+    <TextView android:id="@+id/widget_week" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:visibility="gone" android:paddingTop="5dp" android:textSize="12sp" android:textColor="#9E3822" android:singleLine="true"/>
+    <TextView android:id="@+id/widget_book" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingTop="8dp" android:text="@string/widget_open_shelf" android:textColor="#202124" android:textStyle="bold"
+        android:textSize="14sp" android:maxLines="1" android:ellipsize="end"/>
+</LinearLayout>

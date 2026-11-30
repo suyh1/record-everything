@@ -10,7 +10,7 @@
 | Apple Silicon `.dmg` | macos-15，arm64 模式 | 内含可拖入 Applications 的 .app、Flutter frameworks、SQLite 和字体。最低目标 macOS 12。试包与正式包均使用 Xcode 的 ad-hoc 签名，DMG 直接在 GitHub 分发 |
 | Android 通用 `.apk` | ubuntu-24.04，JDK 17 + Android SDK | 单个 APK 内含 armeabi-v7a、arm64-v8a、x86_64 原生代码与资源，面向 Android 7.0（API 24）及以上 |
 
-终端设备只需具备对应架构的图形操作系统及驱动。Windows 的应用级 DLL 放在 EXE 旁边。Linux 引擎和 SQLite 放入应用的 `lib` 目录，GTK 等后备库放入 `runtime`。启动器优先使用系统图形驱动所匹配的库，桌面缺少的应用库从包内加载。安装流程可离线进行，用户无需另装 Flutter、Dart、Java、数据库、VC++ 运行库或 GTK。其他发行版与其它系统版本的兼容范围由实机测试逐步确认。
+终端设备只需具备对应架构的图形操作系统及驱动。Windows 的应用级 DLL 放在 EXE 旁边。Linux 引擎和 SQLite 放入应用的 `lib` 目录，GTK 等后备库放入 `runtime`。启动器优先使用系统图形驱动所匹配的库，桌面缺少的应用库从包内加载。Linux 导入书单、选择书封与保存文件使用桌面会话的 XDG 文件选择门户，DEB 在推荐依赖中列出了门户及其桌面后端。安装流程可离线进行，用户无需另装 Flutter、Dart、Java、数据库、VC++ 运行库或 GTK。其他发行版与其它系统版本的兼容范围由实机测试逐步确认。
 
 ## 每次试包
 
@@ -18,7 +18,7 @@ Linux 启动器在有可读 GPU 设备时启用 OpenGL，在无 GPU 的远程桌
 
 1. 从 `.flutter-version` 安装对应 SDK，使用 `flutter pub get --enforce-lockfile`。先运行静态分析和 SQLite、交互测试。
 2. 并行编译五种包。Windows 静默安装最终 EXE，检查运行库后启动；Linux 两种架构分别在只有虚拟显示和软件 GPU 的新容器中以 `--network none` 安装 DEB 并启动；macOS 挂载最终 DMG，从挂载目录启动并检查 arm64 切片。桌面烟测等待首帧并查询 SQLite。
-3. Android 检查实际 APK 的签名与三种 ABI，在 x86_64 模拟器中关闭网络、安装并启动，读取“我的资料库”界面。真机 ARM 的 GPU、输入法与大字体在正式发版前另做体验验收。
+3. Android 检查实际 APK 的签名与三种 ABI，在 x86_64 模拟器中关闭网络、安装并启动，通过无障碍树读取“我的馆藏”首页标题。真机 ARM 的 GPU、输入法与大字体在正式发版前另做体验验收。
 4. 每个成功的目标将独立的 `installer-*` artifact 上传至 GitHub。试包交付 Actions 运行链接，正式版本交付 Release 链接，由使用者自行下载。正式发版前可在干净的桌面离线复验，Windows 核对安装包自带 DLL 的加载位置，macOS 从下载的 DMG 首次打开。
 
 ## 正式发版

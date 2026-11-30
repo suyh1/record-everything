@@ -82,6 +82,7 @@ Maintainer: suyh1 <suyh1@users.noreply.github.com>
 Section: utils
 Priority: optional
 Depends: libc6 (>= 2.35), libegl1, libgl1
+Recommends: xdg-desktop-portal, xdg-desktop-portal-gtk | xdg-desktop-portal-backend
 Description: Offline personal library for books, films, shows and games
 CONTROL
 dpkg-deb --root-owner-group --build "$root" "dist/record-everything-${VERSION}-linux-${arch}.deb"
