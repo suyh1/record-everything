@@ -26,6 +26,8 @@ class PosterMatch {
     this.thumb,
     this.poster, {
     this.tmdbId,
+    this.doubanId,
+    this.originalTitle = '',
   });
   final String title;
   final String year;
@@ -34,7 +36,12 @@ class PosterMatch {
   final Uri thumb;
   final Uri poster;
   final int? tmdbId;
+  final int? doubanId;
+  final String originalTitle;
 }
+
+String doubanSeason(String title) =>
+    RegExp(r'第[一二三四五六七八九十百零〇\d]+季$').stringMatch(title.trim()) ?? '';
 
 String _year(Object? value) =>
     RegExp(r'\b(?:18|19|20)\d{2}\b').firstMatch('$value')?.group(0) ?? '';
@@ -66,6 +73,8 @@ List<PosterMatch> parseDouban(String body) {
         uri.replace(
           path: uri.path.replaceFirst('/s_ratio_poster/', '/m_ratio_poster/'),
         ),
+        doubanId: int.tryParse('${row['id']}'),
+        originalTitle: row['sub_title'] is String ? row['sub_title'] : '',
       ),
     );
   }
@@ -179,6 +188,58 @@ class PosterLookup {
       4 * 1024 * 1024,
     ),
   );
+
+  Future<int?> matchDouban(String title, String year, ScreenKind kind) async {
+    if (year.isEmpty || title.trim().isEmpty) return null;
+    final term = title.trim().toLowerCase();
+    final matches = await search(PosterSource.douban, title);
+    final ids = <int>{};
+    for (final match in matches) {
+      final id = match.doubanId;
+      if (id == null || id <= 0 || match.kind != kind || match.year != year) {
+        continue;
+      }
+      final name = match.title.toLowerCase();
+      final season = doubanSeason(name);
+      final firstSeason =
+          kind == ScreenKind.tv && (season == '第一季' || season == '第1季');
+      if (name == term ||
+          (firstSeason &&
+              name.substring(0, name.length - season.length).trim() == term) ||
+          ((season.isEmpty || firstSeason) &&
+              match.originalTitle.trim().toLowerCase() == term)) {
+        ids.add(id);
+      }
+    }
+    return ids.singleOrNull;
+  }
+
+  Future<({double? score, String season})> doubanRating(int id) async {
+    final uri = Uri.https('m.douban.com', '/movie/subject/$id/');
+    final doc = html.parse(utf8.decode(await _request(uri, 2 * 1024 * 1024)));
+    if (doc.querySelector('meta[property="og:url"]')?.attributes['content'] !=
+        uri.toString()) {
+      throw const FormatException('无法识别豆瓣条目');
+    }
+    final raw = doc
+        .querySelector('meta[itemprop="ratingValue"]')
+        ?.attributes['content'];
+    final score = double.tryParse(raw ?? '');
+    if (raw != null &&
+        raw.isNotEmpty &&
+        (score == null || !score.isFinite || score < 0 || score > 10)) {
+      throw const FormatException('无法识别豆瓣评分');
+    }
+    final title =
+        doc.querySelector('meta[property="og:title"]')?.attributes['content'] ??
+        '';
+    return (
+      score: score == null || score == 0 ? null : score,
+      season: doubanSeason(
+        title.replaceFirst(RegExp(r'\s+-\s+(?:电影|电视剧)$'), ''),
+      ),
+    );
+  }
 
   Future<Map<String, dynamic>> tmdbDetails(
     String path, {
@@ -303,7 +364,18 @@ Future<Uint8List> _fetch(Uri uri, int limit, {String? bearer}) async {
         (response.statusCode == 401 || response.statusCode == 403)) {
       throw const TmdbAccessDenied();
     }
-    if (response.statusCode != 200) {
+    // Douban's mobile subject page also serves its HTML with a desktop redirect.
+    final mobileSubject =
+        uri.host == 'm.douban.com' &&
+        response.statusCode == HttpStatus.found &&
+        response.headers.value(HttpHeaders.locationHeader) ==
+            uri
+                .replace(
+                  host: 'movie.douban.com',
+                  path: uri.path.replaceFirst('/movie/', '/'),
+                )
+                .toString();
+    if (response.statusCode != 200 && !mobileSubject) {
       throw HttpException('HTTP ${response.statusCode}', uri: uri);
     }
     return readLimitedBytes(response, limit);

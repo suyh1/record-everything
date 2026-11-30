@@ -40,6 +40,9 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
   bool matching = false;
   int generation = 0;
   int revision = 0;
+  int ratingGeneration = 0;
+  Object? ratingQuery;
+  String ratingStatus = '暂未匹配';
 
   @override
   void initState() {
@@ -47,6 +50,7 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
     entry = widget.entry;
     _read();
     query = TextEditingController(text: _searchTitle(entry.title));
+    _loadDouban();
     if (guide == null) _loadInitial();
   }
 
@@ -70,6 +74,55 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
       _fetch(info.kind!, info.tmdbId!);
     } else {
       _search(auto: true);
+    }
+  }
+
+  Future<void> _loadDouban({bool refresh = false}) async {
+    final subjectId = info.doubanId;
+    final data = guide;
+    final kind = info.kind;
+    // TMDB groups seasons together. Keep the season when the local record names one.
+    final useLocalTitle =
+        data == null ||
+        (doubanSeason(entry.title).isNotEmpty &&
+            _searchTitle(entry.title) == data.title);
+    final title = useLocalTitle ? entry.title : data.title;
+    final facts = data?.facts;
+    final date = facts?['上映日期'] ?? facts?['首播日期'] ?? facts?['首播年份'] ?? '';
+    final guideYear = RegExp(r'\b(?:18|19|20)\d{2}\b').stringMatch(date);
+    final year = useLocalTitle && info.year.isNotEmpty
+        ? info.year
+        : guideYear ?? info.year;
+    final key = subjectId ?? (info.tmdbId, title, year, kind);
+    if (!refresh && ratingQuery == key) return;
+    ratingQuery = key;
+    final ticket = ++ratingGeneration;
+    if (!refresh && info.doubanScore != null) return;
+    if (subjectId == null && (kind == null || year.isEmpty)) {
+      setState(() => ratingStatus = '暂未匹配');
+      return;
+    }
+    setState(() => ratingStatus = '读取中…');
+    try {
+      final id =
+          subjectId ?? await widget.posters.matchDouban(title, year, kind!);
+      if (!mounted || ticket != ratingGeneration) return;
+      if (id == null) {
+        setState(() => ratingStatus = '暂未匹配');
+        return;
+      }
+      final rating = await widget.posters.doubanRating(id);
+      if (!mounted || ticket != ratingGeneration) return;
+      widget.store.saveDoubanRating(entry.id, id, rating.score, rating.season);
+      setState(() {
+        info = widget.store.catalog(id: entry.id)[entry.id]!;
+        ratingQuery = id;
+        ratingStatus = '暂无评分';
+      });
+    } catch (_) {
+      if (mounted && ticket == ratingGeneration) {
+        setState(() => ratingStatus = '暂时无法获取');
+      }
     }
   }
 
@@ -117,7 +170,11 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
     }
   }
 
-  Future<void> _fetch(ScreenKind kind, int tmdbId) async {
+  Future<void> _fetch(
+    ScreenKind kind,
+    int tmdbId, {
+    bool rematched = false,
+  }) async {
     final ticket = ++generation;
     setState(() {
       busy = true;
@@ -126,13 +183,20 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
     try {
       final data = await lookup.details(kind, tmdbId);
       if (!mounted || ticket != generation) return;
-      widget.store.saveGuide(entry.id, kind, tmdbId, data);
+      widget.store.saveGuide(
+        entry.id,
+        kind,
+        tmdbId,
+        data,
+        rematched: rematched,
+      );
       setState(() {
         _read();
         matching = false;
         candidates = [];
         revision++;
       });
+      _loadDouban();
     } catch (e) {
       if (mounted && ticket == generation) {
         setState(
@@ -168,12 +232,19 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
       );
       if (!mounted || yes != true) return;
     }
-    await _fetch(m.kind, m.tmdbId!);
+    final different =
+        info.tmdbId == null &&
+        (_searchTitle(entry.title).toLowerCase() != m.title.toLowerCase() ||
+            (info.year.isNotEmpty && info.year != m.year) ||
+            (info.kind != null && info.kind != m.kind));
+    await _fetch(m.kind, m.tmdbId!, rematched: different);
   }
 
   Future<void> _edit(BuildContext anchor) async {
     final interrupted = busy;
     generation++;
+    ratingGeneration++;
+    ratingQuery = null;
     if (interrupted) setState(() => busy = false);
     final changed = await showEntryEditor(
       context: context,
@@ -188,6 +259,7 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
     );
     if (!mounted) return;
     if (changed == null) {
+      _loadDouban();
       if (interrupted && guide == null) _loadInitial();
       return;
     }
@@ -203,6 +275,7 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
       matching = false;
       query.text = _searchTitle(entry.title);
     });
+    _loadDouban();
     if (guide == null) _loadInitial();
   }
 
@@ -235,6 +308,10 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
 
   Widget _identity() {
     final facts = guide?.facts ?? {};
+    final score = info.doubanScore;
+    final douban = info.doubanSeason.isEmpty
+        ? '豆瓣'
+        : '豆瓣（${info.doubanSeason}）';
     final meta = [
       if (info.year.isNotEmpty) info.year,
       if (info.kind != null) info.kind!.label,
@@ -266,17 +343,38 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
             padding: const EdgeInsets.only(top: 8),
             child: Text(meta.join('  ·  ')),
           ),
-        if (facts['TMDB 评分'] != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              '★  ${facts['TMDB 评分']}　TMDB',
-              style: const TextStyle(
-                color: archiveAccent,
-                fontWeight: FontWeight.w700,
-              ),
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: DefaultTextStyle.merge(
+            style: TextStyle(
+              color: archiveAccent,
+              fontSize: widget.mobile ? 16 : 14,
+              fontWeight: FontWeight.w700,
+            ),
+            child: Wrap(
+              spacing: 16,
+              runSpacing: 4,
+              children: [
+                if (facts['TMDB 评分'] != null) Text('TMDB  ${facts['TMDB 评分']}'),
+                if (score != null)
+                  Text('$douban  ${score.toStringAsFixed(1)} / 10')
+                else if (ratingStatus == '暂时无法获取')
+                  TextButton(
+                    onPressed: () => _loadDouban(refresh: true),
+                    child: const Text('重试豆瓣评分'),
+                  )
+                else
+                  Text(
+                    '$douban  $ratingStatus',
+                    style: const TextStyle(
+                      color: archiveMuted,
+                      fontWeight: FontWeight.normal,
+                    ),
+                  ),
+              ],
             ),
           ),
+        ),
         if ((facts['导演'] ?? facts['主创']) != null)
           Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -470,9 +568,14 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
             spacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Text('资料来源　TMDB', style: TextStyle(color: archiveMuted)),
+              const Text('作品资料　TMDB', style: TextStyle(color: archiveMuted)),
               TextButton(
-                onPressed: busy ? null : _loadInitial,
+                onPressed: busy
+                    ? null
+                    : () {
+                        _loadDouban(refresh: true);
+                        _loadInitial();
+                      },
                 child: const Text('更新资料'),
               ),
               TextButton(

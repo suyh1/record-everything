@@ -125,6 +125,7 @@ class _EntryEditorState extends State<EntryEditor>
   late String year = widget.screenInfo.year;
   late String posterSource = widget.screenInfo.source;
   late int? tmdbId = widget.screenInfo.tmdbId;
+  late int? doubanId = widget.screenInfo.doubanId;
   late Uint8List? poster = widget.entry?.medium == Medium.screen
       ? widget.screens.poster(widget.entry!.id)
       : null;
@@ -175,6 +176,7 @@ class _EntryEditorState extends State<EntryEditor>
             year: year,
             source: posterSource,
             tmdbId: tmdbId,
+            doubanId: doubanId,
           ),
           poster,
           id: widget.entry?.id,
@@ -617,21 +619,27 @@ class _EntryEditorState extends State<EntryEditor>
           mobile: widget.mobile,
         );
         if (mounted && selected != null) {
+          final match = selected.match;
           final sameTitle =
-              title.text.trim() == selected.match.title &&
-              (year.isEmpty || selected.match.year == year) &&
-              kind == selected.match.kind;
-          final nextId = selected.match.tmdbId ?? (sameTitle ? tmdbId : null);
-          if (!await confirmChange(selected.match.kind, nextId) || !mounted) {
+              title.text.trim() == match.title &&
+              (year.isEmpty || match.year == year) &&
+              kind == match.kind;
+          final sameDouban = doubanId == null || doubanId == match.doubanId;
+          final sameTmdb = tmdbId == null || tmdbId == match.tmdbId;
+          final nextId =
+              match.tmdbId ?? (sameTitle && sameDouban ? tmdbId : null);
+          if (!await confirmChange(match.kind, nextId) || !mounted) {
             return;
           }
           setState(() {
+            doubanId =
+                match.doubanId ?? (sameTitle && sameTmdb ? doubanId : null);
             tmdbId = nextId;
             poster = selected.bytes;
-            posterSource = selected.match.source.label;
-            year = selected.match.year;
-            kind = selected.match.kind;
-            title.text = selected.match.title;
+            posterSource = match.source.label;
+            year = match.year;
+            kind = match.kind;
+            title.text = match.title;
             invalidTitle = false;
           });
         }
@@ -734,6 +742,7 @@ class _EntryEditorState extends State<EntryEditor>
                 setState(() {
                   kind = v;
                   tmdbId = null;
+                  doubanId = null;
                 });
               },
             ),

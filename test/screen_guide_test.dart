@@ -10,6 +10,7 @@ import 'package:record_everything/main.dart';
 import 'package:record_everything/screen/guide_data.dart';
 import 'package:record_everything/screen/guide_lookup.dart';
 import 'package:record_everything/screen/poster_lookup.dart';
+import 'package:record_everything/screen/screen_detail_page.dart';
 import 'package:record_everything/screen/screen_store.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -31,6 +32,160 @@ const first = [
 const second = [EpisodeGuide(number: 1, title: '灯塔', overview: '远处的灯光。')];
 
 void main() {
+  test(
+    'Douban matches one subject with the right title, year, kind and season',
+    () async {
+      final rows = [
+        for (final (id, title, year, episodes) in [
+          (11, '海边 第一季', '2024', '8'),
+          (12, '海边 第二季', '2024', '8'),
+          (13, '海边', '2024', ''),
+          (14, '海边', '2014', ''),
+          (15, '海边', '2024', ''),
+        ])
+          {
+            'id': '$id',
+            'title': title,
+            'sub_title': 'Coast',
+            'year': year,
+            'episode': episodes,
+            'type': 'movie',
+            'img': 'https://img1.doubanio.com/p.jpg',
+          },
+      ];
+      final lookup = PosterLookup(
+        request: (_, _, {bearer}) async => utf8.encode(jsonEncode(rows)),
+      );
+      expect(await lookup.matchDouban('海边', '2024', ScreenKind.tv), 11);
+      expect(await lookup.matchDouban('Coast', '2024', ScreenKind.tv), 11);
+      expect(await lookup.matchDouban('海边 第二季', '2024', ScreenKind.tv), 12);
+      expect(await lookup.matchDouban('海边', '2014', ScreenKind.movie), 14);
+      expect(await lookup.matchDouban('海边', '', ScreenKind.movie), isNull);
+      expect(
+        await lookup.matchDouban('coast', '2024', ScreenKind.movie),
+        isNull,
+      );
+    },
+  );
+
+  test(
+    'Douban ignores user reviews and rejects pages for another subject',
+    () async {
+      var body =
+          '<meta property="og:url" content="https://m.douban.com/movie/subject/11/">'
+          '<span class="rating-stars" data-rating="100"></span>';
+      final lookup = PosterLookup(
+        savedToken: 'fixture',
+        request: (uri, _, {bearer}) async {
+          expect(bearer, isNull);
+          expect(uri.host, 'm.douban.com');
+          return utf8.encode(body);
+        },
+      );
+      expect((await lookup.doubanRating(11)).score, isNull);
+      await expectLater(lookup.doubanRating(12), throwsFormatException);
+      body += '<meta itemprop="ratingValue" content="11">';
+      await expectLater(lookup.doubanRating(11), throwsFormatException);
+    },
+  );
+
+  testWidgets(
+    'cached TMDB guides gain an independent, offline Douban rating',
+    (tester) async {
+      final mobile = defaultTargetPlatform == TargetPlatform.android;
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = mobile
+          ? const Size(390, 844)
+          : const Size(960, 800);
+      addTearDown(tester.view.reset);
+      final library = Library(sqlite3.openInMemory());
+      addTearDown(library.db.close);
+      final store = ScreenStore(library);
+      final id = store.save(
+        '海边',
+        '',
+        const ScreenInfo(kind: ScreenKind.tv, tmdbId: 20),
+        null,
+      );
+      store.saveGuide(
+        id,
+        ScreenKind.tv,
+        20,
+        const ScreenGuide(
+          title: '海边',
+          facts: {'首播日期': '2024-02-01', 'TMDB 评分': '7.4 / 10'},
+        ),
+      );
+      var calls = 0;
+      var offline = false;
+      final lookup = PosterLookup(
+        request: (uri, _, {bearer}) async {
+          calls++;
+          if (offline) throw const SocketException('offline');
+          if (uri.host == 'movie.douban.com') {
+            return utf8.encode(
+              '[{"id":"11","title":"海边 第一季","year":"2024","episode":"8",'
+              '"type":"movie","img":"https://img1.doubanio.com/p.jpg"}]',
+            );
+          }
+          expect(uri.toString(), 'https://m.douban.com/movie/subject/11/');
+          return utf8.encode(
+            '<meta property="og:url" content="$uri">'
+            '<meta property="og:title" content="海边 第一季 - 电视剧">'
+            '<meta itemprop="ratingValue" content="8.9">',
+          );
+        },
+      );
+      Future<void> open() async {
+        await tester.pumpWidget(
+          ArchiveApp(
+            home: ScreenDetailPage(
+              entry: library.all().single,
+              store: store,
+              posters: lookup,
+              mobile: mobile,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await open();
+      expect(calls, 2);
+      expect(find.text('TMDB  7.4 / 10'), findsOneWidget);
+      expect(find.text('豆瓣（第一季）  8.9 / 10'), findsOneWidget);
+      offline = true;
+      await tester.pumpWidget(const SizedBox());
+      await open();
+      expect(calls, 2);
+      final update = find.text('更新资料');
+      await Scrollable.ensureVisible(tester.element(update), alignment: .5);
+      await tester.pumpAndSettle();
+      if (mobile) {
+        await tester.tap(update);
+      } else {
+        Focus.of(tester.element(update)).requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      }
+      await tester.pumpAndSettle();
+      expect(calls, greaterThan(2));
+      expect(store.catalog()[id]!.doubanScore, 8.9);
+      expect(store.guide(id)!.facts['TMDB 评分'], '7.4 / 10');
+      store.saveGuide(
+        id,
+        ScreenKind.movie,
+        21,
+        const ScreenGuide(title: '另一部'),
+      );
+      expect(store.catalog()[id]!.doubanId, isNull);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.windows,
+    }),
+  );
+
   test('public movie, cast credits and season pages preserve source numbers and roles', () {
     const header = '''<header id="original_header"><div class="title"><h2><a>海边</a></h2></div>
       <span class="runtime">1h 42m</span><div class="overview">海岸的故事。</div>
@@ -75,6 +230,7 @@ void main() {
       id: id,
     );
     store.saveGuide(id, ScreenKind.tv, 20, guide);
+    store.saveDoubanRating(id, 11, 8.9, '第二季');
     store.saveEpisodes(id, 20, 1, first);
     store.saveEpisodes(id, 20, 2, second);
     store.saveEpisodes(id, 20, 0, second);
@@ -94,6 +250,10 @@ void main() {
     expect(store.guide(id)!.cast.single.role, '小田');
     expect(store.episodes(id, 1)!.last.overview, '渡船到达海岸。');
     final info = store.catalog()[id]!;
+    expect(
+      (info.doubanId, info.doubanSeason, info.doubanScore),
+      (11, '第二季', 8.9),
+    );
     expect(
       (info.tmdbId, info.seen, info.total, info.status),
       (20, 1, 3, WatchStatus.watching),

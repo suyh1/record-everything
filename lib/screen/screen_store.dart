@@ -28,10 +28,16 @@ class ScreenInfo {
     this.year = '',
     this.source = '',
     this.tmdbId,
+    this.doubanId,
+    this.doubanScore,
+    this.doubanSeason = '',
     this.seen = 0,
     this.total = 0,
   });
   final int? tmdbId;
+  final int? doubanId;
+  final double? doubanScore;
+  final String doubanSeason;
   final int seen, total;
   final ScreenKind? kind;
   final WatchStatus? status;
@@ -57,6 +63,10 @@ class ScreenStore {
       );
       CREATE TABLE IF NOT EXISTS screen_source (
         provider TEXT PRIMARY KEY, token TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS screen_douban (
+        work_id INTEGER PRIMARY KEY REFERENCES screen_detail(work_id) ON DELETE CASCADE,
+        subject_id INTEGER NOT NULL, score REAL, season TEXT NOT NULL DEFAULT ''
       );
       CREATE TABLE IF NOT EXISTS screen_guide (
         work_id INTEGER PRIMARY KEY REFERENCES screen_detail(work_id) ON DELETE CASCADE,
@@ -125,11 +135,12 @@ class ScreenStore {
 
   Map<int, ScreenInfo> catalog({int? id}) => {
     for (final row in library.db.select(
-      '''SELECT d.*, g.tmdb_id,
+      '''SELECT d.*, g.tmdb_id, b.subject_id, b.score, b.season,
         (SELECT count(*) FROM screen_seen v WHERE v.work_id=d.work_id AND season>0) seen,
         (SELECT coalesce(sum(total),0) FROM screen_season s WHERE s.work_id=d.work_id AND number>0) total
         FROM (SELECT work_id,kind,status,year,source FROM screen_detail) d
-        LEFT JOIN screen_guide g ON g.work_id=d.work_id ${id == null ? '' : 'WHERE d.work_id=?'}''',
+        LEFT JOIN screen_guide g ON g.work_id=d.work_id
+        LEFT JOIN screen_douban b ON b.work_id=d.work_id ${id == null ? '' : 'WHERE d.work_id=?'}''',
       [?id],
     ))
       row['work_id'] as int: ScreenInfo(
@@ -138,6 +149,9 @@ class ScreenStore {
         year: row['year'] as String,
         source: row['source'] as String,
         tmdbId: row['tmdb_id'] as int?,
+        doubanId: row['subject_id'] as int?,
+        doubanScore: row['score'] as double?,
+        doubanSeason: row['season'] as String? ?? '',
         seen: row['seen'] as int,
         total: row['total'] as int,
       ),
@@ -178,6 +192,16 @@ class ScreenStore {
         ],
       );
       _bind(workId, info.kind, info.tmdbId);
+      db.execute(
+        'DELETE FROM screen_douban WHERE work_id=? AND subject_id IS NOT ?',
+        [workId, info.doubanId],
+      );
+      if (info.doubanId != null) {
+        db.execute(
+          'INSERT OR IGNORE INTO screen_douban(work_id,subject_id) VALUES (?,?)',
+          [workId, info.doubanId],
+        );
+      }
     });
     return workId;
   }
@@ -217,50 +241,69 @@ class ScreenStore {
     return body == null ? null : ScreenGuide.fromJson(jsonDecode(body));
   }
 
-  void saveGuide(int id, ScreenKind kind, int tmdbId, ScreenGuide data) =>
-      _transaction(() {
-        final db = library.db;
-        db.execute(
-          "INSERT OR IGNORE INTO screen_detail(work_id,year,source) SELECT id,'','' FROM work WHERE id=? AND medium='screen'",
-          [id],
-        );
-        _bind(id, kind, tmdbId);
-        if (kind == ScreenKind.tv &&
-            data.seasons.isEmpty &&
-            db.select('SELECT 1 FROM screen_season WHERE work_id=? LIMIT 1', [
-              id,
-            ]).isNotEmpty) {
-          throw const FormatException('本次未读取到已收藏剧集的季目录');
-        }
-        db.execute('UPDATE screen_detail SET kind=? WHERE work_id=?', [
-          kind.name,
+  void saveDoubanRating(int id, int subjectId, double? score, String season) {
+    library.db.execute(
+      '''INSERT INTO screen_douban(work_id,subject_id,score,season) VALUES (?,?,?,?)
+         ON CONFLICT(work_id) DO UPDATE SET subject_id=excluded.subject_id,
+           score=excluded.score, season=excluded.season''',
+      [id, subjectId, score, season],
+    );
+  }
+
+  void saveGuide(
+    int id,
+    ScreenKind kind,
+    int tmdbId,
+    ScreenGuide data, {
+    bool rematched = false,
+  }) => _transaction(() {
+    final db = library.db;
+    db.execute(
+      "INSERT OR IGNORE INTO screen_detail(work_id,year,source) SELECT id,'','' FROM work WHERE id=? AND medium='screen'",
+      [id],
+    );
+    db.execute(
+      '''DELETE FROM screen_douban WHERE work_id=? AND
+            (? OR EXISTS (SELECT 1 FROM screen_guide WHERE work_id=? AND (kind!=? OR tmdb_id!=?)))''',
+      [id, rematched ? 1 : 0, id, kind.name, tmdbId],
+    );
+    _bind(id, kind, tmdbId);
+    if (kind == ScreenKind.tv &&
+        data.seasons.isEmpty &&
+        db.select('SELECT 1 FROM screen_season WHERE work_id=? LIMIT 1', [
           id,
-        ]);
-        db.execute('UPDATE screen_guide SET body=? WHERE work_id=?', [
-          jsonEncode(data.toJson()),
+        ]).isNotEmpty) {
+      throw const FormatException('本次未读取到已收藏剧集的季目录');
+    }
+    db.execute('UPDATE screen_detail SET kind=? WHERE work_id=?', [
+      kind.name,
+      id,
+    ]);
+    db.execute('UPDATE screen_guide SET body=? WHERE work_id=?', [
+      jsonEncode(data.toJson()),
+      id,
+    ]);
+    final numbers = data.seasons.map((s) => s.number).toSet();
+    for (final row in db.select(
+      'SELECT number FROM screen_season WHERE work_id=?',
+      [id],
+    )) {
+      if (!numbers.contains(row['number'])) {
+        db.execute('DELETE FROM screen_season WHERE work_id=? AND number=?', [
           id,
+          row['number'],
         ]);
-        final numbers = data.seasons.map((s) => s.number).toSet();
-        for (final row in db.select(
-          'SELECT number FROM screen_season WHERE work_id=?',
-          [id],
-        )) {
-          if (!numbers.contains(row['number'])) {
-            db.execute(
-              'DELETE FROM screen_season WHERE work_id=? AND number=?',
-              [id, row['number']],
-            );
-          }
-        }
-        for (final season in data.seasons) {
-          db.execute(
-            '''INSERT INTO screen_season(work_id,number,total) VALUES (?,?,?)
+      }
+    }
+    for (final season in data.seasons) {
+      db.execute(
+        '''INSERT INTO screen_season(work_id,number,total) VALUES (?,?,?)
         ON CONFLICT(work_id,number) DO UPDATE SET total=max(excluded.total,
           (SELECT count(*) FROM screen_seen v WHERE v.work_id=excluded.work_id AND v.season=excluded.number))''',
-            [id, season.number, season.count],
-          );
-        }
-      });
+        [id, season.number, season.count],
+      );
+    }
+  });
 
   List<EpisodeGuide>? episodes(int id, int season) {
     final body =
