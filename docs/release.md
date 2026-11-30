@@ -33,12 +33,56 @@ Linux 启动器在有可读 GPU 设备时启用 OpenGL，在无 GPU 的远程桌
 
 ## 正式发版
 
-1. 递增 `pubspec.yaml` 的版本和 Android 构建号，例如 `0.2.0+2`。先让该提交的 main 试包通过。
-2. 在仓库 Settings → Secrets and variables → Actions 配置签名资料。Android 使用长期密钥的 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEY_ALIAS`、`ANDROID_STORE_PASSWORD`、`ANDROID_KEY_PASSWORD`。备份密钥以便未来覆盖升级。试包使用 runner 的临时调试证书，不能覆盖由不同证书签名的安装。
-3. macOS 采用个人自用分发，构建时由 Xcode 做 ad-hoc 签名，打包脚本校验签名并挂载 DMG 启动应用。首次从 GitHub 下载后，系统可能提示无法验证开发者。Windows 当前生成未签名安装器，系统可能显示发布者提示。
-4. 给通过验证的提交推送对应标签，例如 `v0.2.0`。Actions 校验版本，重新打包，以发行密钥签名三个 APK。五个构建目标的检查全部通过后进入发布作业。
-5. 发布作业仅接收本次运行的 artifacts，核对七个安装文件的精确文件名和非零大小，为这七个文件生成 `SHA256SUMS`。先把安装包和校验文件传入草稿，再公开同标签 Release。重试可续传草稿，已公开版本保持原样。
+递增 `pubspec.yaml` 的版本和 Android 构建号，推送到 main。等待这次 push 触发的 **Build installers** 工作流成功，记下完整提交 SHA 和运行编号。发布标签采用 `v主.次.修订`，必须指向这次通过检查的提交。Android 的四项签名 secrets 全部存在时使用自动签名，全部为空时使用离线签名，只配置了一部分时检查会失败。
 
-将七个安装文件和校验清单放到同一目录，运行 `sha256sum -c SHA256SUMS` 即可逐一核验。Windows 单文件可用 `Get-FileHash -Algorithm SHA256 文件名` 比对。
+### Actions 自动签名
+
+仓库的 **Settings → Secrets and variables → Actions** 已配置全部四项签名资料时，标签工作流继续使用长期发行密钥构建并签名三个 APK。
+
+| Secret | 内容 |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | 包含发行私钥和证书的 keystore 的 Base64 编码 |
+| `ANDROID_KEY_ALIAS` | 发行密钥别名 |
+| `ANDROID_STORE_PASSWORD` | keystore 口令 |
+| `ANDROID_KEY_PASSWORD` | 密钥条目口令 |
+
+**Windows 所有者首次配置或恢复 secrets**。把所有者保管的 `record-everything-release.p12` 和 `keystore-password.txt` 放在同一个仓库外目录。下面以当前用户的“下载”目录为例。首次使用可在 PowerShell 运行 `winget install --id GitHub.cli --exact` 安装 GitHub CLI，重新打开 PowerShell 后运行 `gh auth login`，登录有权管理 `suyh1/record-everything` 仓库 Actions secrets 的账户。
+
+在项目源码根目录执行以下命令。脚本读取“下载”目录中的 PKCS12 文件，使用别名 `record-everything-release`，从单行口令文件取得仓库配置所需的两项相同口令。脚本校验发行证书指纹后，向目标仓库写入上表四项 secrets。命令行无需输入密钥口令。
+
+```powershell
+.\packaging\set-android-secrets.ps1 -SigningDirectory "$env:USERPROFILE\Downloads"
+```
+
+只核验取回的备份，可在同一命令末尾加上 `-VerifyOnly`。在项目源码根目录运行时会使用仓库中的公开指纹，可完全离线验证。若 GitHub 拒绝写入，确认 `gh auth status` 显示的账户和仓库权限，修复授权后重新运行写入命令。全部写入后可重跑正式标签工作流。[Windows 配置脚本](../packaging/set-android-secrets.ps1)
+
+### 所有者离线签名
+
+1. 下载同一提交成功的 main 工作流中的 `installer-android-armeabi-v7a`、`installer-android-arm64-v8a`、`installer-android-x86_64` 三个 artifacts。把解压得到的三个 APK 放到仓库外工作目录的 `main-apks/`，保留发布文件名。它们是离线签名和后续载荷比对的输入。
+2. 在离线签名机上，设置 `VERSION` 为本次版本号（不带 `v` 和构建号），`ANDROID_KEYSTORE_PATH` 为原发行 keystore 的外部路径，`ANDROID_KEY_ALIAS` 为原别名。使用 Android SDK Build Tools 的 `apksigner` 执行下列命令，在提示时输入口令。输出的证书 SHA-256 摘要应与仓库的 `.github/android-release-cert.sha256` 一致。[Android apksigner](https://developer.android.com/tools/apksigner)
+
+```sh
+mkdir -p signed-apks
+for abi in armeabi-v7a arm64-v8a x86_64; do
+  apk="record-everything-${VERSION}-android-${abi}.apk"
+  apksigner sign --ks "$ANDROID_KEYSTORE_PATH" --ks-key-alias "$ANDROID_KEY_ALIAS" \
+    --out "signed-apks/$apk" "main-apks/$apk" || exit 1
+  apksigner verify --verbose --print-certs "signed-apks/$apk" || exit 1
+done
+```
+
+3. 在 GitHub Releases 中为本次版本准备草稿，选择对应标签和目标提交，把 `signed-apks/` 中三个同名 APK 作为草稿资产上传，保存草稿。将指向上述提交的版本标签推送到 GitHub，触发正式发布工作流。若此前已推送标签并因缺少草稿或 APK 失败，补齐草稿后在该标签的 Actions 运行中选择 **Re-run all jobs**。
+4. 工作流按提交 SHA 查找成功的 main 工作流，逐个 ABI 比对 main 产物与草稿 APK 的非签名载荷，包括应用代码、资源和原生库。签名本身会改变 APK 的文件哈希，因此载荷比对与发行身份核对分别进行。Actions 用 `apksigner` 验证正式签名，并比对仓库登记的发行证书 SHA-256 指纹。
+5. 校验通过的正式 APK 再进入原生包检查。工作流逐个 ABI 检查原生库、应用标识、版本与对齐，并在 x86_64 模拟器离线安装、启动正式的 x86_64 APK。若证书或载荷不匹配，检查草稿标签、main 运行的 SHA、对应架构及签名所用的原密钥，修正草稿后选择 **Re-run all jobs**，让工作流重新下载草稿资产。
+
+### 公开与核验
+
+五个构建目标通过后，发布作业核对七个安装文件的名称与大小，为最终文件生成 `SHA256SUMS`，上传至同标签草稿并核对资产清单后公开。macOS 使用 ad-hoc 签名的 Apple Silicon DMG，Windows 提供未签名的安装器。将七个安装文件和清单放到同一目录，运行 `sha256sum -c SHA256SUMS` 可逐一核验。Windows 用户也可用 `Get-FileHash -Algorithm SHA256 文件名` 比对单个文件。
+
+### 备份与恢复 Android 发行密钥
+
+仓库保存公开证书的 SHA-256 指纹 `.github/android-release-cert.sha256`。发行 keystore、密钥别名及两项口令由所有者在仓库外备份，口令可保存在所有者的密码管理器中。既有 Actions secrets 用于自动签名，恢复依赖所有者持有的原始资料。
+
+换机或恢复发布时，先从受控备份恢复 keystore 和口令。在签名机运行 `keytool -list -v -keystore "$ANDROID_KEYSTORE_PATH" -alias "$ANDROID_KEY_ALIAS"`，按提示输入口令，核对证书 SHA-256 的十六进制数字与仓库记录一致。再对一个 main 试包签名，并用 `apksigner verify --print-certs` 验证签名和证书。通过后即可继续离线发布，或由所有者将同一组资料重新配置到四项 Actions secrets。仅凭公开指纹或已发布 APK 无法重建私钥。原私钥及其备份都遗失时，原发行身份的覆盖更新将中断。
 
 构建和签名参考见 [Flutter Windows 分发](https://docs.flutter.dev/deployment/windows)、[Android 签名](https://docs.flutter.dev/deployment/android) 和 [GitHub Actions artifacts](https://docs.github.com/en/actions/tutorials/store-and-share-data)。
