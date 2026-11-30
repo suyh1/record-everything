@@ -248,7 +248,11 @@ jobs:
           compression-level: 0
 
   publish:
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    # Online signing skips the offline-candidate ancestor of the Android job.
+    if: >-
+      !cancelled() && github.event_name == 'push' && github.ref_type == 'tag' &&
+      needs.check.result == 'success' && needs.package.result == 'success' &&
+      needs.android.result == 'success'
     needs: [check, package, android]
     runs-on: ubuntu-24.04
     permissions:
