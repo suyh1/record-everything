@@ -154,6 +154,7 @@ void main() {
       expect(calls, 2);
       expect(find.text('TMDB  7.4 / 10'), findsOneWidget);
       expect(find.text('豆瓣（第一季）  8.9 / 10'), findsOneWidget);
+      expect(find.text('8.9 / 10 · 第一季'), findsOneWidget);
       offline = true;
       await tester.pumpWidget(const SizedBox());
       await open();
@@ -184,6 +185,47 @@ void main() {
       TargetPlatform.android,
       TargetPlatform.windows,
     }),
+  );
+  testWidgets(
+    'a selected Douban subject supplies its own season rating while TMDB is offline',
+    (tester) async {
+      final library = Library(sqlite3.openInMemory());
+      addTearDown(library.db.close);
+      final store = ScreenStore(library);
+      final id = store.save(
+        '海边 第二季',
+        '',
+        const ScreenInfo(kind: ScreenKind.tv, year: '2025', doubanId: 12),
+        null,
+      );
+      final lookup = PosterLookup(
+        request: (uri, _, {bearer}) async {
+          if (uri.host == 'www.themoviedb.org')
+            throw const SocketException('offline');
+          expect(uri.toString(), 'https://m.douban.com/movie/subject/12/');
+          return utf8.encode(
+            '<meta property="og:url" content="$uri">'
+            '<meta property="og:title" content="海边 第二季 - 电视剧">'
+            '<meta itemprop="ratingValue" content="8.1">',
+          );
+        },
+      );
+      await tester.pumpWidget(
+        ArchiveApp(
+          home: ScreenDetailPage(
+            entry: library.all().single,
+            store: store,
+            posters: lookup,
+            mobile: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('豆瓣（第二季）  8.1 / 10'), findsOneWidget);
+      final saved = store.catalog()[id]!;
+      store.save('海边 第二季', '补一笔', saved, null, id: id);
+      expect(store.catalog()[id]!.doubanScore, 8.1);
+    },
   );
 
   test('public movie, cast credits and season pages preserve source numbers and roles', () {

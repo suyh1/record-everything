@@ -493,6 +493,7 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
 
   Widget _content() {
     final data = guide;
+    final doubanScore = info.doubanScore;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -546,7 +547,14 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
             _Cast(cast: data.cast, load: _castDirectory),
           const SizedBox(height: 22),
           const _SectionHeading('作品资料'),
-          for (final field in data.facts.entries)
+          for (final field in {
+            ...data.facts,
+            if (doubanScore != null)
+              '豆瓣评分': [
+                '${doubanScore.toStringAsFixed(1)} / 10',
+                if (info.doubanSeason.isNotEmpty) info.doubanSeason,
+              ].join(' · '),
+          }.entries)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 5),
               child: Row(
@@ -568,7 +576,10 @@ class _ScreenDetailPageState extends State<ScreenDetailPage> {
             spacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Text('作品资料　TMDB', style: TextStyle(color: archiveMuted)),
+              Text(
+                doubanScore == null ? '资料来源　TMDB' : '资料来源　TMDB、豆瓣',
+                style: const TextStyle(color: archiveMuted),
+              ),
               TextButton(
                 onPressed: busy
                     ? null
